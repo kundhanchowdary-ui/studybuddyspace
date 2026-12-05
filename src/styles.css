@@ -324,6 +324,21 @@
   }
 }
 
+/* Native <dialog> modal scroll containment & browser surface polish */
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+::selection {
+  background-color: color-mix(in oklch, var(--color-primary) 18%, transparent);
+  color: var(--color-text-primary);
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

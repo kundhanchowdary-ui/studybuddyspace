@@ -9,25 +9,33 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as TermsRouteImport } from './routes/terms'
 import { Route as SolveRouteImport } from './routes/solve'
 import { Route as RoomsRouteImport } from './routes/rooms'
+import { Route as RefundsRouteImport } from './routes/refunds'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as PrivacyRouteImport } from './routes/privacy'
 import { Route as PlannerRouteImport } from './routes/planner'
 import { Route as PdfsRouteImport } from './routes/pdfs'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
 import { Route as NotesRouteImport } from './routes/notes'
 import { Route as FocusRouteImport } from './routes/focus'
 import { Route as FlashcardsRouteImport } from './routes/flashcards'
+import { Route as DisclaimerRouteImport } from './routes/disclaimer'
 import { Route as DashboardRouteImport } from './routes/dashboard'
 import { Route as CoursesRouteImport } from './routes/courses'
+import { Route as CookiesRouteImport } from './routes/cookies'
+import { Route as ContactRouteImport } from './routes/contact'
 import { Route as CodeRouteImport } from './routes/code'
 import { Route as BuddiesRouteImport } from './routes/buddies'
 import { Route as BadgesRouteImport } from './routes/badges'
 import { Route as AuthRouteImport } from './routes/auth'
+import { Route as AboutRouteImport } from './routes/about'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ApiPricingRouteImport } from './routes/api.pricing'
 import { Route as ApiHealthRouteImport } from './routes/api.health'
 import { Route as ApiFocusRouteImport } from './routes/api.focus'
+import { Route as ApiContactRouteImport } from './routes/api.contact'
 import { Route as ShareNoteSlugRouteImport } from './routes/share.note.$slug'
 import { Route as ApiUploadsVerifyRouteImport } from './routes/api.uploads.verify'
 import { Route as ApiUploadsSignRouteImport } from './routes/api.uploads.sign'
@@ -41,6 +49,11 @@ import { Route as ApiAuthCsrfRouteImport } from './routes/api.auth.csrf'
 import { Route as ApiAiSolveRouteImport } from './routes/api.ai.solve'
 import { Route as ApiAccountDeleteRouteImport } from './routes/api.account.delete'
 
+const TermsRoute = TermsRouteImport.update({
+  id: '/terms',
+  path: '/terms',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SolveRoute = SolveRouteImport.update({
   id: '/solve',
   path: '/solve',
@@ -51,9 +64,19 @@ const RoomsRoute = RoomsRouteImport.update({
   path: '/rooms',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RefundsRoute = RefundsRouteImport.update({
+  id: '/refunds',
+  path: '/refunds',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ProfileRoute = ProfileRouteImport.update({
   id: '/profile',
   path: '/profile',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PrivacyRoute = PrivacyRouteImport.update({
+  id: '/privacy',
+  path: '/privacy',
   getParentRoute: () => rootRouteImport,
 } as any)
 const PlannerRoute = PlannerRouteImport.update({
@@ -86,6 +109,11 @@ const FlashcardsRoute = FlashcardsRouteImport.update({
   path: '/flashcards',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DisclaimerRoute = DisclaimerRouteImport.update({
+  id: '/disclaimer',
+  path: '/disclaimer',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
@@ -94,6 +122,16 @@ const DashboardRoute = DashboardRouteImport.update({
 const CoursesRoute = CoursesRouteImport.update({
   id: '/courses',
   path: '/courses',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CookiesRoute = CookiesRouteImport.update({
+  id: '/cookies',
+  path: '/cookies',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
 const CodeRoute = CodeRouteImport.update({
@@ -116,6 +154,11 @@ const AuthRoute = AuthRouteImport.update({
   path: '/auth',
   getParentRoute: () => rootRouteImport,
 } as any)
+const AboutRoute = AboutRouteImport.update({
+  id: '/about',
+  path: '/about',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const IndexRoute = IndexRouteImport.update({
   id: '/',
   path: '/',
@@ -134,6 +177,11 @@ const ApiHealthRoute = ApiHealthRouteImport.update({
 const ApiFocusRoute = ApiFocusRouteImport.update({
   id: '/api/focus',
   path: '/api/focus',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiContactRoute = ApiContactRouteImport.update({
+  id: '/api/contact',
+  path: '/api/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ShareNoteSlugRoute = ShareNoteSlugRouteImport.update({
@@ -199,21 +247,29 @@ const ApiAccountDeleteRoute = ApiAccountDeleteRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/badges': typeof BadgesRoute
   '/buddies': typeof BuddiesRoute
   '/code': typeof CodeRoute
+  '/contact': typeof ContactRoute
+  '/cookies': typeof CookiesRoute
   '/courses': typeof CoursesRoute
   '/dashboard': typeof DashboardRoute
+  '/disclaimer': typeof DisclaimerRoute
   '/flashcards': typeof FlashcardsRoute
   '/focus': typeof FocusRoute
   '/notes': typeof NotesRoute
   '/onboarding': typeof OnboardingRoute
   '/pdfs': typeof PdfsRoute
   '/planner': typeof PlannerRoute
+  '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
+  '/refunds': typeof RefundsRoute
   '/rooms': typeof RoomsRoute
   '/solve': typeof SolveRoute
+  '/terms': typeof TermsRoute
+  '/api/contact': typeof ApiContactRoute
   '/api/focus': typeof ApiFocusRoute
   '/api/health': typeof ApiHealthRoute
   '/api/pricing': typeof ApiPricingRoute
@@ -232,21 +288,29 @@ export interface FileRoutesByFullPath {
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/badges': typeof BadgesRoute
   '/buddies': typeof BuddiesRoute
   '/code': typeof CodeRoute
+  '/contact': typeof ContactRoute
+  '/cookies': typeof CookiesRoute
   '/courses': typeof CoursesRoute
   '/dashboard': typeof DashboardRoute
+  '/disclaimer': typeof DisclaimerRoute
   '/flashcards': typeof FlashcardsRoute
   '/focus': typeof FocusRoute
   '/notes': typeof NotesRoute
   '/onboarding': typeof OnboardingRoute
   '/pdfs': typeof PdfsRoute
   '/planner': typeof PlannerRoute
+  '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
+  '/refunds': typeof RefundsRoute
   '/rooms': typeof RoomsRoute
   '/solve': typeof SolveRoute
+  '/terms': typeof TermsRoute
+  '/api/contact': typeof ApiContactRoute
   '/api/focus': typeof ApiFocusRoute
   '/api/health': typeof ApiHealthRoute
   '/api/pricing': typeof ApiPricingRoute
@@ -266,21 +330,29 @@ export interface FileRoutesByTo {
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
+  '/about': typeof AboutRoute
   '/auth': typeof AuthRoute
   '/badges': typeof BadgesRoute
   '/buddies': typeof BuddiesRoute
   '/code': typeof CodeRoute
+  '/contact': typeof ContactRoute
+  '/cookies': typeof CookiesRoute
   '/courses': typeof CoursesRoute
   '/dashboard': typeof DashboardRoute
+  '/disclaimer': typeof DisclaimerRoute
   '/flashcards': typeof FlashcardsRoute
   '/focus': typeof FocusRoute
   '/notes': typeof NotesRoute
   '/onboarding': typeof OnboardingRoute
   '/pdfs': typeof PdfsRoute
   '/planner': typeof PlannerRoute
+  '/privacy': typeof PrivacyRoute
   '/profile': typeof ProfileRoute
+  '/refunds': typeof RefundsRoute
   '/rooms': typeof RoomsRoute
   '/solve': typeof SolveRoute
+  '/terms': typeof TermsRoute
+  '/api/contact': typeof ApiContactRoute
   '/api/focus': typeof ApiFocusRoute
   '/api/health': typeof ApiHealthRoute
   '/api/pricing': typeof ApiPricingRoute
@@ -301,21 +373,29 @@ export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/about'
     | '/auth'
     | '/badges'
     | '/buddies'
     | '/code'
+    | '/contact'
+    | '/cookies'
     | '/courses'
     | '/dashboard'
+    | '/disclaimer'
     | '/flashcards'
     | '/focus'
     | '/notes'
     | '/onboarding'
     | '/pdfs'
     | '/planner'
+    | '/privacy'
     | '/profile'
+    | '/refunds'
     | '/rooms'
     | '/solve'
+    | '/terms'
+    | '/api/contact'
     | '/api/focus'
     | '/api/health'
     | '/api/pricing'
@@ -334,21 +414,29 @@ export interface FileRouteTypes {
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/about'
     | '/auth'
     | '/badges'
     | '/buddies'
     | '/code'
+    | '/contact'
+    | '/cookies'
     | '/courses'
     | '/dashboard'
+    | '/disclaimer'
     | '/flashcards'
     | '/focus'
     | '/notes'
     | '/onboarding'
     | '/pdfs'
     | '/planner'
+    | '/privacy'
     | '/profile'
+    | '/refunds'
     | '/rooms'
     | '/solve'
+    | '/terms'
+    | '/api/contact'
     | '/api/focus'
     | '/api/health'
     | '/api/pricing'
@@ -367,21 +455,29 @@ export interface FileRouteTypes {
   id:
     | '__root__'
     | '/'
+    | '/about'
     | '/auth'
     | '/badges'
     | '/buddies'
     | '/code'
+    | '/contact'
+    | '/cookies'
     | '/courses'
     | '/dashboard'
+    | '/disclaimer'
     | '/flashcards'
     | '/focus'
     | '/notes'
     | '/onboarding'
     | '/pdfs'
     | '/planner'
+    | '/privacy'
     | '/profile'
+    | '/refunds'
     | '/rooms'
     | '/solve'
+    | '/terms'
+    | '/api/contact'
     | '/api/focus'
     | '/api/health'
     | '/api/pricing'
@@ -401,21 +497,29 @@ export interface FileRouteTypes {
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
+  AboutRoute: typeof AboutRoute
   AuthRoute: typeof AuthRoute
   BadgesRoute: typeof BadgesRoute
   BuddiesRoute: typeof BuddiesRoute
   CodeRoute: typeof CodeRoute
+  ContactRoute: typeof ContactRoute
+  CookiesRoute: typeof CookiesRoute
   CoursesRoute: typeof CoursesRoute
   DashboardRoute: typeof DashboardRoute
+  DisclaimerRoute: typeof DisclaimerRoute
   FlashcardsRoute: typeof FlashcardsRoute
   FocusRoute: typeof FocusRoute
   NotesRoute: typeof NotesRoute
   OnboardingRoute: typeof OnboardingRoute
   PdfsRoute: typeof PdfsRoute
   PlannerRoute: typeof PlannerRoute
+  PrivacyRoute: typeof PrivacyRoute
   ProfileRoute: typeof ProfileRoute
+  RefundsRoute: typeof RefundsRoute
   RoomsRoute: typeof RoomsRoute
   SolveRoute: typeof SolveRoute
+  TermsRoute: typeof TermsRoute
+  ApiContactRoute: typeof ApiContactRoute
   ApiFocusRoute: typeof ApiFocusRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiPricingRoute: typeof ApiPricingRoute
@@ -435,6 +539,13 @@ export interface RootRouteChildren {
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/terms': {
+      id: '/terms'
+      path: '/terms'
+      fullPath: '/terms'
+      preLoaderRoute: typeof TermsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/solve': {
       id: '/solve'
       path: '/solve'
@@ -449,11 +560,25 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof RoomsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/refunds': {
+      id: '/refunds'
+      path: '/refunds'
+      fullPath: '/refunds'
+      preLoaderRoute: typeof RefundsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/privacy': {
+      id: '/privacy'
+      path: '/privacy'
+      fullPath: '/privacy'
+      preLoaderRoute: typeof PrivacyRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/planner': {
@@ -498,6 +623,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FlashcardsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/disclaimer': {
+      id: '/disclaimer'
+      path: '/disclaimer'
+      fullPath: '/disclaimer'
+      preLoaderRoute: typeof DisclaimerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard': {
       id: '/dashboard'
       path: '/dashboard'
@@ -510,6 +642,20 @@ declare module '@tanstack/react-router' {
       path: '/courses'
       fullPath: '/courses'
       preLoaderRoute: typeof CoursesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/cookies': {
+      id: '/cookies'
+      path: '/cookies'
+      fullPath: '/cookies'
+      preLoaderRoute: typeof CookiesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/code': {
@@ -540,6 +686,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/about': {
+      id: '/about'
+      path: '/about'
+      fullPath: '/about'
+      preLoaderRoute: typeof AboutRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/': {
       id: '/'
       path: '/'
@@ -566,6 +719,13 @@ declare module '@tanstack/react-router' {
       path: '/api/focus'
       fullPath: '/api/focus'
       preLoaderRoute: typeof ApiFocusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/contact': {
+      id: '/api/contact'
+      path: '/api/contact'
+      fullPath: '/api/contact'
+      preLoaderRoute: typeof ApiContactRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/share/note/$slug': {
@@ -657,21 +817,29 @@ declare module '@tanstack/react-router' {
 
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
+  AboutRoute: AboutRoute,
   AuthRoute: AuthRoute,
   BadgesRoute: BadgesRoute,
   BuddiesRoute: BuddiesRoute,
   CodeRoute: CodeRoute,
+  ContactRoute: ContactRoute,
+  CookiesRoute: CookiesRoute,
   CoursesRoute: CoursesRoute,
   DashboardRoute: DashboardRoute,
+  DisclaimerRoute: DisclaimerRoute,
   FlashcardsRoute: FlashcardsRoute,
   FocusRoute: FocusRoute,
   NotesRoute: NotesRoute,
   OnboardingRoute: OnboardingRoute,
   PdfsRoute: PdfsRoute,
   PlannerRoute: PlannerRoute,
+  PrivacyRoute: PrivacyRoute,
   ProfileRoute: ProfileRoute,
+  RefundsRoute: RefundsRoute,
   RoomsRoute: RoomsRoute,
   SolveRoute: SolveRoute,
+  TermsRoute: TermsRoute,
+  ApiContactRoute: ApiContactRoute,
   ApiFocusRoute: ApiFocusRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiPricingRoute: ApiPricingRoute,

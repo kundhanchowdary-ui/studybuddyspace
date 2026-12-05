@@ -3,6 +3,7 @@ import { AuthProvider } from "@/lib/auth";
 import { OfflineProvider } from "@/hooks/useOfflineSync";
 import { PomodoroProvider } from "@/hooks/usePomodoro";
 import { Toaster } from "@/components/ui/sonner";
+import { CookieConsentBanner } from "@/components/CookieConsentBanner";
 import { SITE_URL } from "@/config/study";
 
 import appCss from "../styles.css?url";
@@ -159,6 +160,7 @@ function RootComponent() {
       <AuthProvider>
         <PomodoroProvider>
           <Outlet />
+          <CookieConsentBanner />
           <Toaster richColors position="top-center" />
         </PomodoroProvider>
       </AuthProvider>

@@ -88,7 +88,8 @@
 
 ## Section 7 — Database Security
 
-- **Row-Level Security (`RLS`) Enabled on Every Table:** All **29 `public` tables** (all 27 core/feature tables + `user_sessions` + `security_alerts`) have `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` verified live on Supabase.
+- **Row-Level Security (`RLS`) Enabled on Every Table:** All **30 `public` tables** (all core/feature tables + `user_sessions` + `security_alerts` + `contact_inquiries`) have `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` verified live on Supabase.
+- **Privilege Escalation & Invite Guards:** `BEFORE INSERT/UPDATE` triggers (`guard_profile_sensitive_columns`, `guard_room_member_role_update`) stop authenticated PostgREST callers from mutating `profiles.role`, `xp`, `level`, streaks, or promoting themselves to room `admin`. Self-joining rooms without an invite code (`join_room_by_code` RPC) and cross-room poll voting are blocked at the DB policy level.
 - **Least-Privilege Roles & Parameterized Queries:** All queries execute via typed Supabase PostgREST queries or parameterized `SECURITY DEFINER` PL/pgSQL RPCs with fixed `SET search_path = public` (zero dynamic SQL). Application clients run strictly under `anon` / `authenticated` JWT roles with zero `DROP`, `CREATE DATABASE`, or superuser privileges; internal operational functions (`consume_rate_limit`, `register_user_session`, `evaluate_security_alerts`, `purge_expired_security_events`) revoke `PUBLIC`/`anon`/`authenticated` execute and grant strictly to `service_role`.
 - **At-Rest Encryption:** Managed Supabase PostgreSQL + Storage AES-256 encryption at rest, complemented by browser **Web Crypto AES-256-GCM** encryption for IndexedDB offline notes/flashcards/planner caches (`src/utils/crypto.ts`).
 
@@ -138,7 +139,7 @@ Both SSR HTML/asset responses (`src/start.ts`, `public/_headers`) and JSON API e
 - [x] **File type allow-list enforced** (PNG/JPEG/WebP/PDF MIME allowlist + bucket config + client & server magic-byte verification)
 - [x] **Security/malware scanning on uploads** (`src/server/uploadScanner.ts` via `/api/uploads/verify` & `/api/jobs/process` quarantines invalid signatures & embedded PDF scripts; no third-party ClamAV daemon on edge runtime—byte/signature active-content inspection implemented)
 - [x] **No secrets in frontend/git** (verified `git ls-files .env` empty, `.gitignore` protects `.env`, zero service keys in `VITE_*`)
-- [x] **Row-level security on all user tables** (all 29 `public` tables verified `rowsecurity = true`)
+- [x] **Row-level security on all user tables** (all 30 `public` tables verified `rowsecurity = true` + privilege-escalation triggers active)
 - [x] **Database least-privilege user** (clients use `anon`/`authenticated` roles only; `service_role` isolated to server handlers; fixed `search_path` RPCs)
 - [x] **Security events logged** (`public.security_events` + `public.security_alerts` with `requestId` and automatic redaction)
 - [x] **All security headers present** (`HSTS`, `CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy`, `Permissions-Policy`)

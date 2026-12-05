@@ -181,6 +181,46 @@ export type Database = {
           },
         ];
       };
+      contact_inquiries: {
+        Row: {
+          category: string;
+          created_at: string;
+          email: string;
+          id: string;
+          ip_hash: string;
+          message: string;
+          name: string;
+          request_id: string;
+          subject: string;
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          category: string;
+          created_at?: string;
+          email: string;
+          id?: string;
+          ip_hash: string;
+          message: string;
+          name: string;
+          request_id: string;
+          subject: string;
+          user_id?: string | null;
+        };
+        Update: {
+          category?: string;
+          created_at?: string;
+          email?: string;
+          id?: string;
+          ip_hash?: string;
+          message?: string;
+          name?: string;
+          request_id?: string;
+          subject?: string;
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
       course_enrollments: {
         Row: {
           completed_lesson_ids: NonNullable<Json>;

@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { LiquidTabs } from "@/components/LiquidTabs";
 import { Mascot } from "@/components/Mascot";
+import { SiteFooter } from "@/components/SiteFooter";
 import {
   COLLEGE_COURSES,
   SENIOR_STREAMS,
@@ -104,7 +105,19 @@ function Landing() {
             </span>
             <span className="font-semibold text-base tracking-tight">Study Buddy</span>
           </Link>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-2">
+            <Link
+              to="/about"
+              className="hidden sm:inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+            >
+              About
+            </Link>
+            <Link
+              to="/contact"
+              className="hidden sm:inline-flex items-center justify-center min-h-[44px] px-3 rounded-lg text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
+            >
+              Contact
+            </Link>
             <Link
               to="/auth"
               className="tap-spring inline-flex items-center justify-center min-h-[44px] px-4 rounded-lg text-sm font-medium text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]"
@@ -423,11 +436,36 @@ function Landing() {
             </div>
           </div>
         </section>
+        {/* Transparent Free & Pro Renewal Disclosure */}
+        <section className="px-4 sm:px-6 lg:px-10 py-10 border-t border-[var(--color-border)] bg-[var(--color-surface)]">
+          <div className="max-w-[1440px] mx-auto grid md:grid-cols-2 gap-6 items-center">
+            <div className="space-y-2">
+              <h2 className="text-xl font-bold">Simple Free Workspace · Transparent Upgrades</h2>
+              <p className="text-sm text-[var(--color-text-secondary)] leading-relaxed">
+                Start completely free (`$0`) with unlimited syllabus customization, Notes &amp; PDF
+                annotations, Weekly Planner, Pomodoro Focus, Code &amp; Block Lab, and Chapter
+                Buddies. Optional Study Buddy Pro Cloud Vault (`₹99/mo` or `$4.99/mo`) renews
+                monthly until canceled—cancel anytime inside Settings with zero lock-in. See{" "}
+                <Link to="/refunds" className="text-[var(--color-primary)] underline">
+                  Refund &amp; Cancellation Policy
+                </Link>
+                .
+              </p>
+            </div>
+            <div className="flex flex-wrap md:justify-end gap-3">
+              <Link
+                to="/auth"
+                className="tap-spring inline-flex items-center justify-center gap-2 min-h-[48px] px-6 rounded-full bg-[var(--color-primary)] text-white text-sm font-semibold hover:bg-[var(--color-primary-hover)]"
+              >
+                Create free account ($0)
+                <ArrowRight className="w-4 h-4" aria-hidden="true" />
+              </Link>
+            </div>
+          </div>
+        </section>
       </main>
 
-      <footer className="border-t border-[var(--color-border)] py-6 px-4 text-center text-xs text-[var(--color-text-secondary)]">
-        Study Buddy — Calm, distraction-free learning.
-      </footer>
+      <SiteFooter />
     </div>
   );
 }

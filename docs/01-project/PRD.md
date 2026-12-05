@@ -244,6 +244,6 @@ Includes exact versions grounded in the repository alongside **explicit justific
 | **Courses & Module Player**                           | `/courses`                                        | Publish/upload multi-module courses (`courses`, `course_enrollments`) with lesson completion %, safe lecture links, notes, and Puter.js AI lesson explainer.                                                                                                                                                                              |
 | **Code Practice & Block Lab (Colab-Style)**           | `/code`                                           | Multi-cell **Python 3 (Pyodide WebAssembly)** and **sandboxed Web Worker JavaScript** notebooks, **Visual Block Coding** (Events, Variables, Lists, Loops, Logic, Functions, Output) with live code generation, **Beginner's Guide & Starter Templates**, Puter.js AI code review, notebook deletion, and sharing into Classrooms/Groups. |
 
-- [ ] Legal pages published
-- [ ] Testing gate passed
-- [ ] Deployment pipeline ready
+- [x] Legal pages & consent controls published (`/about`, `/contact`, `/privacy`, `/terms`, `/cookies`, `/refunds`, `/disclaimer`, `<CookieConsentBanner />`)
+- [x] Testing & security audit gates passed (`npm test`, `eslint`, `tsc --noEmit`, `vite build`, Supabase 30-table RLS verified)
+- [x] Deployment pipeline ready (CI + Cloudflare `_headers` + `src/start.ts`)

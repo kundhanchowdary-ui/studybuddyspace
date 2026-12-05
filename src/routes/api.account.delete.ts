@@ -78,7 +78,9 @@ export const Route = createFileRoute("/api/account/delete")({
             );
           }
 
-          return jsonSuccess(request, requestId, { deleted: true });
+          return jsonSuccess(request, requestId, { deleted: true }, 200, {
+            "Clear-Site-Data": '"cookies", "storage"',
+          });
         } catch {
           return jsonError(request, requestId, 500, "INTERNAL_ERROR", "Account deletion failed.");
         }

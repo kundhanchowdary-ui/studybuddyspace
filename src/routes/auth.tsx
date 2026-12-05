@@ -719,7 +719,27 @@ function AuthPage() {
                       onChange={(e) => setTermsAccepted(e.target.checked)}
                       className="mt-0.5 w-4 h-4 accent-[var(--color-primary)]"
                     />
-                    <span>I agree to the Terms of Service and Privacy Policy.</span>
+                    <span>
+                      I agree to the{" "}
+                      <a
+                        href="/terms"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[var(--color-primary)] underline"
+                      >
+                        Terms of Service
+                      </a>{" "}
+                      and{" "}
+                      <a
+                        href="/privacy"
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className="text-[var(--color-primary)] underline"
+                      >
+                        Privacy Policy
+                      </a>
+                      .
+                    </span>
                   </label>
 
                   <label className="flex items-start gap-2.5 text-xs text-[var(--color-text-secondary)] cursor-pointer min-h-[32px]">
@@ -729,7 +749,10 @@ function AuthPage() {
                       onChange={(e) => setMarketingOptIn(e.target.checked)}
                       className="mt-0.5 w-4 h-4 accent-[var(--color-primary)]"
                     />
-                    <span>Send me occasional study tips and product updates (optional).</span>
+                    <span>
+                      Send me occasional study tips and product updates (optional; 1-click
+                      unsubscribe &amp; postal address included in every email).
+                    </span>
                   </label>
                 </div>
 
@@ -745,6 +768,26 @@ function AuthPage() {
           </>
         )}
       </div>
+      <nav
+        aria-label="Legal policies"
+        className="mt-5 flex flex-wrap justify-center gap-x-4 gap-y-1 text-xs text-[var(--color-text-secondary)]"
+      >
+        <Link to="/privacy" className="hover:underline">
+          Privacy
+        </Link>
+        <Link to="/terms" className="hover:underline">
+          Terms
+        </Link>
+        <Link to="/cookies" className="hover:underline">
+          Cookies
+        </Link>
+        <Link to="/disclaimer" className="hover:underline">
+          Disclaimer &amp; DMCA
+        </Link>
+        <Link to="/contact" className="hover:underline">
+          Contact
+        </Link>
+      </nav>
     </main>
   );
 }
