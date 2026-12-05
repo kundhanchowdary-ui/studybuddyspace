@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#2563eb"/>
+  <path d="M136 168c0-22.1 17.9-40 40-40h160c22.1 0 40 17.9 40 40v176c0 22.1-17.9 40-40 40H176c-22.1 0-40-17.9-40-40V168z" fill="#ffffff" fill-opacity="0.16"/>
+  <text x="256" y="302" text-anchor="middle" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, sans-serif" font-size="168" font-weight="800" fill="#ffffff">SB</text>
+</svg>

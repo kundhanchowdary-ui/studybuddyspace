@@ -1,0 +1,19 @@
+{
+  "name": "Study Buddy",
+  "short_name": "StudyBuddy",
+  "description": "Organize notes, annotate PDFs, get Socratic AI hints, and focus with peers.",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#ffffff",
+  "theme_color": "#2563eb",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

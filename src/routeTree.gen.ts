@@ -10,18 +10,38 @@
 
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as SolveRouteImport } from './routes/solve'
+import { Route as RoomsRouteImport } from './routes/rooms'
 import { Route as ProfileRouteImport } from './routes/profile'
+import { Route as PlannerRouteImport } from './routes/planner'
+import { Route as PdfsRouteImport } from './routes/pdfs'
 import { Route as OnboardingRouteImport } from './routes/onboarding'
+import { Route as NotesRouteImport } from './routes/notes'
 import { Route as FocusRouteImport } from './routes/focus'
+import { Route as FlashcardsRouteImport } from './routes/flashcards'
 import { Route as DashboardRouteImport } from './routes/dashboard'
+import { Route as CoursesRouteImport } from './routes/courses'
+import { Route as CodeRouteImport } from './routes/code'
 import { Route as BuddiesRouteImport } from './routes/buddies'
 import { Route as BadgesRouteImport } from './routes/badges'
 import { Route as AuthRouteImport } from './routes/auth'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as ApiPricingRouteImport } from './routes/api.pricing'
+import { Route as ApiHealthRouteImport } from './routes/api.health'
+import { Route as ApiFocusRouteImport } from './routes/api.focus'
+import { Route as ShareNoteSlugRouteImport } from './routes/share.note.$slug'
+import { Route as ApiUploadsSignRouteImport } from './routes/api.uploads.sign'
+import { Route as ApiMobileDeviceRouteImport } from './routes/api.mobile.device'
+import { Route as ApiJobsProcessRouteImport } from './routes/api.jobs.process'
+import { Route as ApiAiSolveRouteImport } from './routes/api.ai.solve'
 
 const SolveRoute = SolveRouteImport.update({
   id: '/solve',
   path: '/solve',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const RoomsRoute = RoomsRouteImport.update({
+  id: '/rooms',
+  path: '/rooms',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ProfileRoute = ProfileRouteImport.update({
@@ -29,9 +49,24 @@ const ProfileRoute = ProfileRouteImport.update({
   path: '/profile',
   getParentRoute: () => rootRouteImport,
 } as any)
+const PlannerRoute = PlannerRouteImport.update({
+  id: '/planner',
+  path: '/planner',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PdfsRoute = PdfsRouteImport.update({
+  id: '/pdfs',
+  path: '/pdfs',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OnboardingRoute = OnboardingRouteImport.update({
   id: '/onboarding',
   path: '/onboarding',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const NotesRoute = NotesRouteImport.update({
+  id: '/notes',
+  path: '/notes',
   getParentRoute: () => rootRouteImport,
 } as any)
 const FocusRoute = FocusRouteImport.update({
@@ -39,9 +74,24 @@ const FocusRoute = FocusRouteImport.update({
   path: '/focus',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FlashcardsRoute = FlashcardsRouteImport.update({
+  id: '/flashcards',
+  path: '/flashcards',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DashboardRoute = DashboardRouteImport.update({
   id: '/dashboard',
   path: '/dashboard',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CoursesRoute = CoursesRouteImport.update({
+  id: '/courses',
+  path: '/courses',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const CodeRoute = CodeRouteImport.update({
+  id: '/code',
+  path: '/code',
   getParentRoute: () => rootRouteImport,
 } as any)
 const BuddiesRoute = BuddiesRouteImport.update({
@@ -64,28 +114,98 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPricingRoute = ApiPricingRouteImport.update({
+  id: '/api/pricing',
+  path: '/api/pricing',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiHealthRoute = ApiHealthRouteImport.update({
+  id: '/api/health',
+  path: '/api/health',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiFocusRoute = ApiFocusRouteImport.update({
+  id: '/api/focus',
+  path: '/api/focus',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShareNoteSlugRoute = ShareNoteSlugRouteImport.update({
+  id: '/share/note/$slug',
+  path: '/share/note/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiUploadsSignRoute = ApiUploadsSignRouteImport.update({
+  id: '/api/uploads/sign',
+  path: '/api/uploads/sign',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiMobileDeviceRoute = ApiMobileDeviceRouteImport.update({
+  id: '/api/mobile/device',
+  path: '/api/mobile/device',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiJobsProcessRoute = ApiJobsProcessRouteImport.update({
+  id: '/api/jobs/process',
+  path: '/api/jobs/process',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAiSolveRoute = ApiAiSolveRouteImport.update({
+  id: '/api/ai/solve',
+  path: '/api/ai/solve',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/badges': typeof BadgesRoute
   '/buddies': typeof BuddiesRoute
+  '/code': typeof CodeRoute
+  '/courses': typeof CoursesRoute
   '/dashboard': typeof DashboardRoute
+  '/flashcards': typeof FlashcardsRoute
   '/focus': typeof FocusRoute
+  '/notes': typeof NotesRoute
   '/onboarding': typeof OnboardingRoute
+  '/pdfs': typeof PdfsRoute
+  '/planner': typeof PlannerRoute
   '/profile': typeof ProfileRoute
+  '/rooms': typeof RoomsRoute
   '/solve': typeof SolveRoute
+  '/api/focus': typeof ApiFocusRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/pricing': typeof ApiPricingRoute
+  '/api/ai/solve': typeof ApiAiSolveRoute
+  '/api/jobs/process': typeof ApiJobsProcessRoute
+  '/api/mobile/device': typeof ApiMobileDeviceRoute
+  '/api/uploads/sign': typeof ApiUploadsSignRoute
+  '/share/note/$slug': typeof ShareNoteSlugRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/auth': typeof AuthRoute
   '/badges': typeof BadgesRoute
   '/buddies': typeof BuddiesRoute
+  '/code': typeof CodeRoute
+  '/courses': typeof CoursesRoute
   '/dashboard': typeof DashboardRoute
+  '/flashcards': typeof FlashcardsRoute
   '/focus': typeof FocusRoute
+  '/notes': typeof NotesRoute
   '/onboarding': typeof OnboardingRoute
+  '/pdfs': typeof PdfsRoute
+  '/planner': typeof PlannerRoute
   '/profile': typeof ProfileRoute
+  '/rooms': typeof RoomsRoute
   '/solve': typeof SolveRoute
+  '/api/focus': typeof ApiFocusRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/pricing': typeof ApiPricingRoute
+  '/api/ai/solve': typeof ApiAiSolveRoute
+  '/api/jobs/process': typeof ApiJobsProcessRoute
+  '/api/mobile/device': typeof ApiMobileDeviceRoute
+  '/api/uploads/sign': typeof ApiUploadsSignRoute
+  '/share/note/$slug': typeof ShareNoteSlugRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -93,11 +213,26 @@ export interface FileRoutesById {
   '/auth': typeof AuthRoute
   '/badges': typeof BadgesRoute
   '/buddies': typeof BuddiesRoute
+  '/code': typeof CodeRoute
+  '/courses': typeof CoursesRoute
   '/dashboard': typeof DashboardRoute
+  '/flashcards': typeof FlashcardsRoute
   '/focus': typeof FocusRoute
+  '/notes': typeof NotesRoute
   '/onboarding': typeof OnboardingRoute
+  '/pdfs': typeof PdfsRoute
+  '/planner': typeof PlannerRoute
   '/profile': typeof ProfileRoute
+  '/rooms': typeof RoomsRoute
   '/solve': typeof SolveRoute
+  '/api/focus': typeof ApiFocusRoute
+  '/api/health': typeof ApiHealthRoute
+  '/api/pricing': typeof ApiPricingRoute
+  '/api/ai/solve': typeof ApiAiSolveRoute
+  '/api/jobs/process': typeof ApiJobsProcessRoute
+  '/api/mobile/device': typeof ApiMobileDeviceRoute
+  '/api/uploads/sign': typeof ApiUploadsSignRoute
+  '/share/note/$slug': typeof ShareNoteSlugRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -106,33 +241,78 @@ export interface FileRouteTypes {
     | '/auth'
     | '/badges'
     | '/buddies'
+    | '/code'
+    | '/courses'
     | '/dashboard'
+    | '/flashcards'
     | '/focus'
+    | '/notes'
     | '/onboarding'
+    | '/pdfs'
+    | '/planner'
     | '/profile'
+    | '/rooms'
     | '/solve'
+    | '/api/focus'
+    | '/api/health'
+    | '/api/pricing'
+    | '/api/ai/solve'
+    | '/api/jobs/process'
+    | '/api/mobile/device'
+    | '/api/uploads/sign'
+    | '/share/note/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
     | '/auth'
     | '/badges'
     | '/buddies'
+    | '/code'
+    | '/courses'
     | '/dashboard'
+    | '/flashcards'
     | '/focus'
+    | '/notes'
     | '/onboarding'
+    | '/pdfs'
+    | '/planner'
     | '/profile'
+    | '/rooms'
     | '/solve'
+    | '/api/focus'
+    | '/api/health'
+    | '/api/pricing'
+    | '/api/ai/solve'
+    | '/api/jobs/process'
+    | '/api/mobile/device'
+    | '/api/uploads/sign'
+    | '/share/note/$slug'
   id:
     | '__root__'
     | '/'
     | '/auth'
     | '/badges'
     | '/buddies'
+    | '/code'
+    | '/courses'
     | '/dashboard'
+    | '/flashcards'
     | '/focus'
+    | '/notes'
     | '/onboarding'
+    | '/pdfs'
+    | '/planner'
     | '/profile'
+    | '/rooms'
     | '/solve'
+    | '/api/focus'
+    | '/api/health'
+    | '/api/pricing'
+    | '/api/ai/solve'
+    | '/api/jobs/process'
+    | '/api/mobile/device'
+    | '/api/uploads/sign'
+    | '/share/note/$slug'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -140,11 +320,26 @@ export interface RootRouteChildren {
   AuthRoute: typeof AuthRoute
   BadgesRoute: typeof BadgesRoute
   BuddiesRoute: typeof BuddiesRoute
+  CodeRoute: typeof CodeRoute
+  CoursesRoute: typeof CoursesRoute
   DashboardRoute: typeof DashboardRoute
+  FlashcardsRoute: typeof FlashcardsRoute
   FocusRoute: typeof FocusRoute
+  NotesRoute: typeof NotesRoute
   OnboardingRoute: typeof OnboardingRoute
+  PdfsRoute: typeof PdfsRoute
+  PlannerRoute: typeof PlannerRoute
   ProfileRoute: typeof ProfileRoute
+  RoomsRoute: typeof RoomsRoute
   SolveRoute: typeof SolveRoute
+  ApiFocusRoute: typeof ApiFocusRoute
+  ApiHealthRoute: typeof ApiHealthRoute
+  ApiPricingRoute: typeof ApiPricingRoute
+  ApiAiSolveRoute: typeof ApiAiSolveRoute
+  ApiJobsProcessRoute: typeof ApiJobsProcessRoute
+  ApiMobileDeviceRoute: typeof ApiMobileDeviceRoute
+  ApiUploadsSignRoute: typeof ApiUploadsSignRoute
+  ShareNoteSlugRoute: typeof ShareNoteSlugRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -156,11 +351,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof SolveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rooms': {
+      id: '/rooms'
+      path: '/rooms'
+      fullPath: '/rooms'
+      preLoaderRoute: typeof RoomsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/profile': {
       id: '/profile'
       path: '/profile'
       fullPath: '/profile'
       preLoaderRoute: typeof ProfileRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/planner': {
+      id: '/planner'
+      path: '/planner'
+      fullPath: '/planner'
+      preLoaderRoute: typeof PlannerRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pdfs': {
+      id: '/pdfs'
+      path: '/pdfs'
+      fullPath: '/pdfs'
+      preLoaderRoute: typeof PdfsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/onboarding': {
@@ -170,6 +386,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OnboardingRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/notes': {
+      id: '/notes'
+      path: '/notes'
+      fullPath: '/notes'
+      preLoaderRoute: typeof NotesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/focus': {
       id: '/focus'
       path: '/focus'
@@ -177,11 +400,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FocusRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/flashcards': {
+      id: '/flashcards'
+      path: '/flashcards'
+      fullPath: '/flashcards'
+      preLoaderRoute: typeof FlashcardsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/dashboard': {
       id: '/dashboard'
       path: '/dashboard'
       fullPath: '/dashboard'
       preLoaderRoute: typeof DashboardRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/courses': {
+      id: '/courses'
+      path: '/courses'
+      fullPath: '/courses'
+      preLoaderRoute: typeof CoursesRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/code': {
+      id: '/code'
+      path: '/code'
+      fullPath: '/code'
+      preLoaderRoute: typeof CodeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/buddies': {
@@ -212,6 +456,62 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/pricing': {
+      id: '/api/pricing'
+      path: '/api/pricing'
+      fullPath: '/api/pricing'
+      preLoaderRoute: typeof ApiPricingRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/health': {
+      id: '/api/health'
+      path: '/api/health'
+      fullPath: '/api/health'
+      preLoaderRoute: typeof ApiHealthRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/focus': {
+      id: '/api/focus'
+      path: '/api/focus'
+      fullPath: '/api/focus'
+      preLoaderRoute: typeof ApiFocusRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/share/note/$slug': {
+      id: '/share/note/$slug'
+      path: '/share/note/$slug'
+      fullPath: '/share/note/$slug'
+      preLoaderRoute: typeof ShareNoteSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/uploads/sign': {
+      id: '/api/uploads/sign'
+      path: '/api/uploads/sign'
+      fullPath: '/api/uploads/sign'
+      preLoaderRoute: typeof ApiUploadsSignRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/mobile/device': {
+      id: '/api/mobile/device'
+      path: '/api/mobile/device'
+      fullPath: '/api/mobile/device'
+      preLoaderRoute: typeof ApiMobileDeviceRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/jobs/process': {
+      id: '/api/jobs/process'
+      path: '/api/jobs/process'
+      fullPath: '/api/jobs/process'
+      preLoaderRoute: typeof ApiJobsProcessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/ai/solve': {
+      id: '/api/ai/solve'
+      path: '/api/ai/solve'
+      fullPath: '/api/ai/solve'
+      preLoaderRoute: typeof ApiAiSolveRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -220,12 +520,36 @@ const rootRouteChildren: RootRouteChildren = {
   AuthRoute: AuthRoute,
   BadgesRoute: BadgesRoute,
   BuddiesRoute: BuddiesRoute,
+  CodeRoute: CodeRoute,
+  CoursesRoute: CoursesRoute,
   DashboardRoute: DashboardRoute,
+  FlashcardsRoute: FlashcardsRoute,
   FocusRoute: FocusRoute,
+  NotesRoute: NotesRoute,
   OnboardingRoute: OnboardingRoute,
+  PdfsRoute: PdfsRoute,
+  PlannerRoute: PlannerRoute,
   ProfileRoute: ProfileRoute,
+  RoomsRoute: RoomsRoute,
   SolveRoute: SolveRoute,
+  ApiFocusRoute: ApiFocusRoute,
+  ApiHealthRoute: ApiHealthRoute,
+  ApiPricingRoute: ApiPricingRoute,
+  ApiAiSolveRoute: ApiAiSolveRoute,
+  ApiJobsProcessRoute: ApiJobsProcessRoute,
+  ApiMobileDeviceRoute: ApiMobileDeviceRoute,
+  ApiUploadsSignRoute: ApiUploadsSignRoute,
+  ShareNoteSlugRoute: ShareNoteSlugRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
   ._addFileTypes<FileRouteTypes>()
+
+import type { getRouter } from './router.tsx'
+import type { createStart } from '@tanstack/react-start'
+declare module '@tanstack/react-start' {
+  interface Register {
+    ssr: true
+    router: Awaited<ReturnType<typeof getRouter>>
+  }
+}

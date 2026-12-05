@@ -1,7 +1,15 @@
 import mascot from "@/assets/robot-mascot.png";
 import { cn } from "@/lib/utils";
 
-export function Mascot({ size = 160, float = true, className }: { size?: number; float?: boolean; className?: string }) {
+export function Mascot({
+  size = 160,
+  float = true,
+  className,
+}: {
+  size?: number;
+  float?: boolean;
+  className?: string;
+}) {
   return (
     <img
       src={mascot}

@@ -1,6 +1,15 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
+import { clearOfflineStore } from "@/utils/offlineDb";
+
+export type StudyPreferences = {
+  targetExam?: string;
+  dailyHours?: number;
+  pomodoroPreset?: "classic" | "deep" | "quick";
+  soundEnabled?: boolean;
+  showLiveStatus?: boolean;
+};
 
 type Profile = {
   id: string;
@@ -8,6 +17,8 @@ type Profile = {
   avatar_url: string | null;
   class_level: string | null;
   board: string | null;
+  stream_or_course: string | null;
+  study_preferences: StudyPreferences | null;
   bio: string | null;
   xp: number;
   level: number;
@@ -41,7 +52,9 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     // Set up listener FIRST
-    const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, sess) => {
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((_event, sess) => {
       setSession(sess);
       setUser(sess?.user ?? null);
       if (sess?.user) {
@@ -63,6 +76,31 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => subscription.unsubscribe();
   }, []);
 
+  useEffect(() => {
+    if (!user) return;
+    const channel = supabase
+      .channel(`profile-realtime-${user.id}`)
+      .on(
+        "postgres_changes",
+        {
+          event: "UPDATE",
+          schema: "public",
+          table: "profiles",
+          filter: `id=eq.${user.id}`,
+        },
+        (payload) => {
+          if (payload.new) {
+            setProfile(payload.new as Profile);
+          }
+        },
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [user]);
+
   return (
     <Ctx.Provider
       value={{
@@ -70,8 +108,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         session,
         profile,
         loading,
-        refreshProfile: async () => { if (user) await loadProfile(user.id); },
-        signOut: async () => { await supabase.auth.signOut(); },
+        refreshProfile: async () => {
+          if (user) await loadProfile(user.id);
+        },
+        signOut: async () => {
+          await clearOfflineStore();
+          await supabase.auth.signOut();
+        },
       }}
     >
       {children}

@@ -1,12 +1,24 @@
-import { createFileRoute, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
 import { AppShell } from "@/components/AppShell";
-import { Mascot } from "@/components/Mascot";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Textarea } from "@/components/ui/textarea";
-import { Sparkles, ImagePlus, X, Send, Loader2, Lightbulb } from "lucide-react";
+import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES, SUBJECTS } from "@/config/study";
+import { hasValidMagicBytes, sanitizePlainText } from "@/utils/sanitize";
+import { idbGet, idbSet } from "@/utils/offlineDb";
+import { useOfflineSync } from "@/hooks/useOfflineSync";
+import {
+  Sparkles,
+  ImagePlus,
+  X,
+  Send,
+  Square,
+  BookmarkPlus,
+  Layers,
+  Users,
+  ChevronDown,
+} from "lucide-react";
 import { toast } from "sonner";
 import ReactMarkdown from "react-markdown";
 import remarkMath from "remark-math";
@@ -14,32 +26,85 @@ import remarkGfm from "remark-gfm";
 import rehypeKatex from "rehype-katex";
 import "katex/dist/katex.min.css";
 
+declare global {
+  interface Window {
+    puter?: {
+      ai?: {
+        chat: (
+          prompt: string | Array<{ role: string; content: unknown }>,
+          options?: { model?: string; stream?: boolean },
+        ) => Promise<
+          | AsyncIterable<{ text?: string }>
+          | { message?: { content?: string }; toString?: () => string }
+        >;
+      };
+    };
+  }
+}
+
 export const Route = createFileRoute("/solve")({
   component: Solve,
-  head: () => ({ meta: [{ title: "AI Doubt Solver — Study Buddy" }] }),
+  head: () => ({
+    meta: [
+      { title: "AI Doubt Solver — Study Buddy" },
+      { name: "robots", content: "noindex, nofollow" },
+    ],
+  }),
 });
 
-const FN_URL = `${import.meta.env.VITE_SUPABASE_URL}/functions/v1/solve-doubt`;
+const SYSTEM_INSTRUCTION = `You are Study Buddy's Socratic AI tutor for students from Class 9 to College.
+Do NOT spoil the final answer immediately. Format your response strictly with:
+1. **Question Summary:** (1 concise line)
+2. **Hint 1:** (concept to recall)
+3. **Hint 2:** (formula or setup)
+4. **Hint 3:** (guided step without final number)
+5. Put the full **Step-by-step solution:** and **Final answer:** at the very end after a horizontal rule \`---\`.
+Use Markdown and $...$ / $$...$$ for math.`;
 
 function Solve() {
   const { user, loading } = useAuth();
+  const { isOnline } = useOfflineSync();
   const navigate = useNavigate();
+
+  const [subject, setSubject] = useState<string>("Physics");
   const [question, setQuestion] = useState("");
   const [imageData, setImageData] = useState<string | null>(null);
   const [answer, setAnswer] = useState("");
   const [busy, setBusy] = useState(false);
+  const [showSolution, setShowSolution] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const abortRef = useRef<AbortController | null>(null);
+  const cancelRef = useRef(false);
 
   useEffect(() => {
     if (!loading && !user) navigate({ to: "/auth" });
   }, [user, loading, navigate]);
 
+  useEffect(() => {
+    idbGet<{ imageData: string; subject?: string }>("sb_pending_snip_v1").then((snip) => {
+      if (snip?.imageData) {
+        setImageData(snip.imageData);
+        if (snip.subject) setSubject(snip.subject);
+        void idbSet("sb_pending_snip_v1", null);
+        toast.success("PDF snip attached! Click Solve for progressive hints.");
+      }
+    });
+  }, []);
+
   async function onPickImage(e: React.ChangeEvent<HTMLInputElement>) {
     const f = e.target.files?.[0];
     if (!f) return;
-    if (f.size > 6 * 1024 * 1024) {
-      toast.error("Image must be under 6MB");
+    if (!ALLOWED_IMAGE_TYPES.includes(f.type as (typeof ALLOWED_IMAGE_TYPES)[number])) {
+      toast.error("Only PNG, JPEG, or WebP images are allowed.");
+      return;
+    }
+    if (f.size > MAX_IMAGE_BYTES) {
+      toast.error("Image must be under 6 MB.");
+      return;
+    }
+    const valid = await hasValidMagicBytes(f, "image");
+    if (!valid) {
+      toast.error("Invalid image file signature.");
       return;
     }
     const reader = new FileReader();
@@ -48,160 +113,317 @@ function Solve() {
   }
 
   async function solve() {
-    if (!question.trim() && !imageData) {
-      toast.error("Type a question or upload an image first");
+    if (!isOnline) {
+      toast.error("AI Doubt Solver requires an internet connection.");
       return;
     }
+    if (!question.trim() && !imageData) {
+      toast.error("Enter a question or attach an image first.");
+      return;
+    }
+    if (!window.puter?.ai?.chat) {
+      setErrorMsg("Puter.js AI is still loading or blocked. Wait a moment or ask Chapter Buddies.");
+      return;
+    }
+
+    cancelRef.current = false;
+    setErrorMsg(null);
     setAnswer("");
+    setShowSolution(false);
     setBusy(true);
-    const ctl = new AbortController();
-    abortRef.current = ctl;
 
     try {
-      const resp = await fetch(FN_URL, {
-        method: "POST",
-        signal: ctl.signal,
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY}`,
-        },
-        body: JSON.stringify({ question, imageBase64: imageData }),
-      });
+      const cleanQ = sanitizePlainText(question, 2000);
+      const promptText = `${SYSTEM_INSTRUCTION}\n\nSubject: ${subject}\nQuestion: ${
+        cleanQ || "Read and guide me through the question in the attached image."
+      }${imageData ? "\n[Student attached an image of the problem]" : ""}`;
 
-      if (resp.status === 429) { toast.error("Too many requests. Try again in a moment."); return; }
-      if (resp.status === 402) { toast.error("AI credits exhausted."); return; }
-      if (!resp.ok || !resp.body) { toast.error("Couldn't reach the tutor."); return; }
+      const result = await window.puter.ai.chat(promptText, { stream: true });
 
-      const reader = resp.body.getReader();
-      const decoder = new TextDecoder();
-      let buf = "";
-      let done = false;
-      while (!done) {
-        const { value, done: d } = await reader.read();
-        if (d) break;
-        buf += decoder.decode(value, { stream: true });
-        let nl;
-        while ((nl = buf.indexOf("\n")) !== -1) {
-          let line = buf.slice(0, nl);
-          buf = buf.slice(nl + 1);
-          if (line.endsWith("\r")) line = line.slice(0, -1);
-          if (!line.startsWith("data: ")) continue;
-          const json = line.slice(6).trim();
-          if (json === "[DONE]") { done = true; break; }
-          try {
-            const parsed = JSON.parse(json);
-            const delta = parsed.choices?.[0]?.delta?.content;
-            if (delta) setAnswer((prev) => prev + delta);
-          } catch {
-            buf = line + "\n" + buf;
-            break;
+      if (result && Symbol.asyncIterator in Object(result)) {
+        for await (const chunk of result as AsyncIterable<{ text?: string }>) {
+          if (cancelRef.current) break;
+          if (chunk?.text) {
+            setAnswer((prev) => prev + chunk.text);
           }
         }
+      } else {
+        const text =
+          (result as { message?: { content?: string } })?.message?.content || String(result || "");
+        setAnswer(text);
       }
-    } catch (e: any) {
-      if (e.name !== "AbortError") {
-        console.error(e);
-        toast.error("Something went wrong");
-      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : "AI request failed";
+      setErrorMsg(
+        `${msg}. Puter.js uses your personal Puter session quota (no API key needed). Sign in to Puter if prompted, or ask Chapter Buddies.`,
+      );
     } finally {
       setBusy(false);
-      abortRef.current = null;
     }
   }
 
   function stop() {
-    abortRef.current?.abort();
+    cancelRef.current = true;
     setBusy(false);
   }
 
+  const saveToNotes = async () => {
+    if (!answer) return;
+    const existing = (await idbGet<Array<Record<string, unknown>>>("sb_notes_v1")) || [];
+    const newNote = {
+      id: crypto.randomUUID(),
+      subject,
+      chapter: "AI Doubt Notes",
+      title: sanitizePlainText(question || "Solved Problem", 80),
+      contentMd: `**Question:** ${question || "(Image)"}\n\n${answer}`,
+      tags: ["ai-hint"],
+      isPublic: false,
+      shareSlug: null,
+      updatedAt: new Date().toISOString(),
+    };
+    await idbSet("sb_notes_v1", [newNote, ...existing]);
+    toast.success("Saved to Notes!");
+  };
+
+  const saveToFlashcard = async () => {
+    if (!answer) return;
+    const existing = (await idbGet<Array<Record<string, unknown>>>("sb_flashcards_v1")) || [];
+    const card = {
+      id: crypto.randomUUID(),
+      subject,
+      chapter: "Doubt Review",
+      frontMd: sanitizePlainText(question || "Solve attached problem", 400),
+      backMd: answer.slice(0, 1200),
+      easeFactor: 2.5,
+      intervalDays: 0,
+      repetitions: 0,
+      nextReviewAt: new Date().toISOString(),
+    };
+    await idbSet("sb_flashcards_v1", [card, ...existing]);
+    toast.success("Added to Flashcards!");
+  };
+
+  // Split hints vs final solution at "---"
+  const splitIdx = answer.indexOf("\n---");
+  const hintsPart = splitIdx >= 0 ? answer.slice(0, splitIdx) : answer;
+  const solutionPart = splitIdx >= 0 ? answer.slice(splitIdx + 4).trim() : "";
+
   return (
     <AppShell>
-      <div className="mb-6 flex items-center gap-3 animate-slide-up">
-        <div className="hidden sm:block"><Mascot size={84} /></div>
-        <div>
-          <h1 className="text-2xl md:text-3xl font-bold flex items-center gap-2">
-            AI Doubt Solver <Sparkles className="w-6 h-6 text-primary" />
-          </h1>
-          <p className="text-sm text-muted-foreground">Stuck? Get progressive hints — not just the answer.</p>
-        </div>
+      <div className="mb-5 sm:mb-6 animate-fade-up">
+        <h1 className="text-2xl sm:text-3xl font-bold flex items-center gap-2">
+          AI Doubt Solver{" "}
+          <Sparkles className="w-6 h-6 text-[var(--accent-ai)]" aria-hidden="true" />
+        </h1>
+        <p className="text-sm text-[var(--color-text-secondary)] mt-1">
+          Powered by Puter.js (your own session quota, zero API keys). Progressive hints before
+          spoilers.
+        </p>
       </div>
 
-      <Card className="glass-strong rounded-3xl p-4 md:p-5 mb-4">
-        <Textarea
-          value={question}
-          onChange={(e) => setQuestion(e.target.value)}
-          placeholder="Type your question… e.g. ‘A ball is thrown at 20 m/s at 30°. Find max height.’"
-          className="min-h-[110px] resize-none bg-transparent border-0 focus-visible:ring-0 text-base"
-          disabled={busy}
-        />
-
-        {imageData && (
-          <div className="relative inline-block mt-2">
-            <img src={imageData} alt="Question" className="max-h-40 rounded-xl border border-border" />
-            <button
-              onClick={() => setImageData(null)}
-              className="absolute -top-2 -right-2 w-6 h-6 rounded-full bg-destructive text-destructive-foreground grid place-items-center shadow"
-              aria-label="Remove image"
-            >
-              <X className="w-3.5 h-3.5" />
-            </button>
+      <div className="grid lg:grid-cols-[1.05fr_0.95fr] gap-5 sm:gap-6 lg:gap-8 items-start">
+        <div className="hig-card-elevated p-4 sm:p-6 space-y-4 animate-fade-up stagger-1">
+          <div className="flex flex-wrap gap-2">
+            {SUBJECTS.slice(0, 6).map((s) => (
+              <button
+                type="button"
+                key={s}
+                onClick={() => setSubject(s)}
+                className={`tap-spring px-3.5 min-h-[40px] rounded-full text-xs font-medium border transition-colors ${
+                  subject === s
+                    ? "bg-[var(--color-primary)] text-white border-[var(--color-primary)]"
+                    : "bg-[var(--color-surface)] border-[var(--color-border)] hover:border-[var(--color-primary)]/40"
+                }`}
+              >
+                {s}
+              </button>
+            ))}
           </div>
-        )}
 
-        <div className="flex items-center justify-between mt-3 gap-2">
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPickImage} />
-          <Button variant="outline" size="sm" onClick={() => fileRef.current?.click()} disabled={busy} className="rounded-full">
-            <ImagePlus className="w-4 h-4" /> Add image
-          </Button>
-          {busy ? (
-            <Button onClick={stop} variant="secondary" className="rounded-full">
-              <Loader2 className="w-4 h-4 animate-spin" /> Stop
-            </Button>
-          ) : (
-            <Button onClick={solve} className="rounded-full bg-gradient-to-r from-primary to-cyan text-primary-foreground shadow-glow">
-              <Send className="w-4 h-4" /> Get hints
-            </Button>
-          )}
-        </div>
-      </Card>
+          <label htmlFor="solve-question" className="sr-only">
+            Your study question
+          </label>
+          <Textarea
+            id="solve-question"
+            value={question}
+            onChange={(e) => setQuestion(e.target.value)}
+            placeholder="Type your question… e.g. 'A ball is thrown at 20 m/s at 30°. Find max height.'"
+            className="min-h-[120px] sm:min-h-[150px] resize-none text-base"
+            disabled={busy}
+          />
 
-      {(answer || busy) && (
-        <Card className="glass rounded-3xl p-5 md:p-6">
-          <div className="flex items-center gap-2 mb-3 text-sm font-semibold text-primary">
-            <Lightbulb className="w-4 h-4" /> Tutor response
-          </div>
-          {answer ? (
-            <div className="prose prose-sm md:prose-base max-w-none prose-headings:font-display prose-strong:text-foreground prose-p:text-foreground/90 prose-li:text-foreground/90">
-              <ReactMarkdown remarkPlugins={[remarkGfm, remarkMath]} rehypePlugins={[rehypeKatex]}>
-                {answer}
-              </ReactMarkdown>
-            </div>
-          ) : (
-            <div className="flex items-center gap-2 text-muted-foreground text-sm">
-              <Loader2 className="w-4 h-4 animate-spin" /> Thinking…
+          {imageData && (
+            <div className="relative inline-block">
+              <img
+                src={imageData}
+                alt="Uploaded problem"
+                width={200}
+                height={150}
+                className="max-h-40 w-auto rounded-lg border border-[var(--color-border)]"
+              />
+              <button
+                type="button"
+                onClick={() => setImageData(null)}
+                aria-label="Remove image"
+                className="tap-spring absolute -top-2 -right-2 w-8 h-8 rounded-full bg-[var(--color-danger)] text-white grid place-items-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
             </div>
           )}
-        </Card>
-      )}
 
-      {!answer && !busy && (
-        <div className="grid sm:grid-cols-2 gap-3 mt-4">
-          {[
-            "Explain Newton's third law with an example.",
-            "Solve: ∫ x·sin(x) dx",
-            "What is the difference between mitosis and meiosis?",
-            "Balance: Fe + O₂ → Fe₂O₃",
-          ].map((q) => (
-            <button
-              key={q}
-              onClick={() => setQuestion(q)}
-              className="glass rounded-2xl p-3 text-left text-sm hover:shadow-glow transition"
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+            <input
+              ref={fileRef}
+              type="file"
+              accept="image/png,image/jpeg,image/webp"
+              className="hidden"
+              onChange={onPickImage}
+            />
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => fileRef.current?.click()}
+              disabled={busy}
+              className="tap-spring min-h-[44px] w-full sm:w-auto"
             >
-              💡 {q}
-            </button>
-          ))}
+              <ImagePlus className="w-4 h-4 mr-2" /> Add image
+            </Button>
+
+            {busy ? (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={stop}
+                className="tap-spring min-h-[44px] w-full sm:w-auto"
+              >
+                <Square className="w-4 h-4 mr-2" /> Stop
+              </Button>
+            ) : (
+              <Button
+                type="button"
+                onClick={solve}
+                disabled={!isOnline}
+                className="tap-spring min-h-[44px] w-full sm:w-auto bg-[var(--accent-ai)] hover:opacity-90 text-white"
+              >
+                <Send className="w-4 h-4 mr-2" /> Get hints
+              </Button>
+            )}
+          </div>
         </div>
-      )}
+
+        <div className="space-y-4 animate-fade-up stagger-2">
+          {errorMsg && (
+            <div role="alert" className="hig-card p-4 border-[var(--color-danger)]/40 space-y-2.5">
+              <p className="text-sm text-[var(--color-danger)]">{errorMsg}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={solve}
+                  className="tap-spring min-h-[44px]"
+                >
+                  Retry
+                </Button>
+                <Link
+                  to="/buddies"
+                  search={{ stuck: true }}
+                  className="tap-spring inline-flex items-center gap-1.5 px-3.5 min-h-[44px] rounded-lg bg-[var(--color-primary)] text-white text-xs font-semibold"
+                >
+                  <Users className="w-3.5 h-3.5" /> Ask Chapter Buddies
+                </Link>
+              </div>
+            </div>
+          )}
+
+          {busy || answer ? (
+            <div className="hig-card-elevated p-4 sm:p-6 space-y-4">
+              {busy && !answer && (
+                <div className="space-y-2.5" aria-busy="true" aria-label="Thinking through hints">
+                  <div className="text-xs font-semibold text-[var(--color-primary)]">
+                    Preparing progressive hints...
+                  </div>
+                  <div className="h-4 w-3/4 rounded bg-[var(--color-border)] animate-pulse" />
+                  <div className="h-4 w-1/2 rounded bg-[var(--color-border)] animate-pulse" />
+                </div>
+              )}
+
+              {hintsPart && (
+                <div className="prose prose-sm max-w-none">
+                  <ReactMarkdown
+                    remarkPlugins={[remarkMath, remarkGfm]}
+                    rehypePlugins={[rehypeKatex]}
+                  >
+                    {hintsPart}
+                  </ReactMarkdown>
+                </div>
+              )}
+
+              {solutionPart && (
+                <div className="border-t border-[var(--color-border)] pt-3">
+                  <button
+                    type="button"
+                    aria-expanded={showSolution}
+                    onClick={() => setShowSolution((v) => !v)}
+                    className="tap-spring w-full flex items-center justify-between gap-2 min-h-[44px] px-3.5 rounded-lg bg-[var(--color-surface)] border border-[var(--color-border)] text-sm font-semibold text-left"
+                  >
+                    <span>
+                      {showSolution
+                        ? "Hide full solution"
+                        : "Reveal step-by-step solution & answer"}
+                    </span>
+                    <ChevronDown
+                      className={`w-4 h-4 shrink-0 transition-transform ${showSolution ? "rotate-180" : ""}`}
+                    />
+                  </button>
+                  {showSolution && (
+                    <div className="mt-3 prose prose-sm max-w-none">
+                      <ReactMarkdown
+                        remarkPlugins={[remarkMath, remarkGfm]}
+                        rehypePlugins={[rehypeKatex]}
+                      >
+                        {solutionPart}
+                      </ReactMarkdown>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {answer && !busy && (
+                <div className="flex flex-wrap gap-2 pt-2 border-t border-[var(--color-border)]">
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={saveToNotes}
+                    className="tap-spring min-h-[44px]"
+                  >
+                    <BookmarkPlus className="w-4 h-4 mr-1.5" /> Save to Note
+                  </Button>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={saveToFlashcard}
+                    className="tap-spring min-h-[44px]"
+                  >
+                    <Layers className="w-4 h-4 mr-1.5" /> Make Flashcard
+                  </Button>
+                </div>
+              )}
+            </div>
+          ) : (
+            <div className="hidden lg:flex hig-card border-[var(--accent-ai)]/20 p-8 flex-col items-center justify-center text-center min-h-[280px] space-y-2">
+              <div className="w-12 h-12 rounded-2xl bg-[var(--accent-ai)]/15 text-[var(--accent-ai)] grid place-items-center mb-1">
+                <Sparkles className="w-6 h-6" aria-hidden="true" />
+              </div>
+              <p className="text-sm font-semibold">Progressive Socratic Hints</p>
+              <p className="text-xs text-[var(--color-text-secondary)] max-w-xs">
+                Type a question or attach a photo on the left. You’ll get step-by-step hints before
+                seeing the final answer.
+              </p>
+            </div>
+          )}
+        </div>
+      </div>
     </AppShell>
   );
 }

@@ -1,17 +1,32 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { useAuth } from "@/lib/auth";
+import { getSubjectTone } from "@/config/study";
 import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
-import { Mascot } from "@/components/Mascot";
-import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
-import { Progress } from "@/components/ui/progress";
-import { Flame, Timer, Users, AlertCircle, Zap, BookOpen } from "lucide-react";
+import { idbGet } from "@/utils/offlineDb";
+import {
+  Flame,
+  Timer,
+  AlertCircle,
+  Sparkles,
+  BookOpen,
+  FileText,
+  Calendar,
+  Layers,
+  RefreshCw,
+  ArrowUpRight,
+  Users,
+  FolderKanban,
+  Code2,
+  GraduationCap,
+} from "lucide-react";
 
 export const Route = createFileRoute("/dashboard")({
   component: Dashboard,
-  head: () => ({ meta: [{ title: "Home — Study Buddy" }] }),
+  head: () => ({
+    meta: [{ title: "Home — Study Buddy" }, { name: "robots", content: "noindex, nofollow" }],
+  }),
 });
 
 type Subj = { subject: string; current_chapter: string | null };
@@ -22,121 +37,345 @@ function Dashboard() {
   const [subjects, setSubjects] = useState<Subj[]>([]);
   const [activeBuddies, setActiveBuddies] = useState(0);
   const [todayStruggles, setTodayStruggles] = useState(0);
+  const [dueCards, setDueCards] = useState(0);
+  const [fetching, setFetching] = useState(true);
 
   useEffect(() => {
     if (!loading && !user) navigate({ to: "/auth" });
     if (!loading && profile && !profile.onboarded) navigate({ to: "/onboarding" });
   }, [user, profile, loading, navigate]);
 
-  useEffect(() => {
+  const loadData = useCallback(async () => {
     if (!user) return;
-    supabase.from("user_subjects").select("subject, current_chapter").eq("user_id", user.id).then(({ data }) => setSubjects(data || []));
-    supabase.from("profiles").select("id", { count: "exact", head: true }).then(({ count }) => setActiveBuddies(count || 0));
-    supabase.from("struggles").select("id", { count: "exact", head: true }).eq("resolved", false).then(({ count }) => setTodayStruggles(count || 0));
+    setFetching(true);
+    try {
+      const [subjRes, buddyRes, struggleRes, cards] = await Promise.all([
+        supabase.from("user_subjects").select("subject, current_chapter").eq("user_id", user.id),
+        supabase.from("profiles").select("id", { count: "exact", head: true }),
+        supabase
+          .from("struggles")
+          .select("id", { count: "exact", head: true })
+          .eq("resolved", false),
+        idbGet<Array<{ nextReviewAt: string }>>("sb_flashcards_v1"),
+      ]);
+      setSubjects(subjRes.data || []);
+      setActiveBuddies(buddyRes.count || 0);
+      setTodayStruggles(struggleRes.count || 0);
+      const due = (cards || []).filter(
+        (c) => new Date(c.nextReviewAt).getTime() <= Date.now(),
+      ).length;
+      setDueCards(due);
+    } finally {
+      setFetching(false);
+    }
   }, [user]);
 
-  if (!profile) return <div className="min-h-screen grid place-items-center"><Mascot size={120} /></div>;
+  useEffect(() => {
+    void loadData();
+  }, [loadData]);
 
-  const xpToNext = profile.level * 100;
+  useEffect(() => {
+    if (!user) return;
+    const channel = supabase
+      .channel(`dashboard-live-${user.id}`)
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "user_subjects", filter: `user_id=eq.${user.id}` },
+        () => void loadData(),
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "struggles" },
+        () => void loadData(),
+      )
+      .subscribe();
+
+    return () => {
+      void supabase.removeChannel(channel);
+    };
+  }, [user, loadData]);
+
+  if (loading || !profile) {
+    return (
+      <AppShell>
+        <div className="space-y-4" aria-busy="true" aria-label="Loading dashboard">
+          <div className="h-24 rounded-2xl bg-[var(--color-surface)] animate-pulse" />
+          <div className="grid lg:grid-cols-[1.35fr_1fr] gap-4">
+            <div className="h-64 rounded-xl bg-[var(--color-surface)] animate-pulse" />
+            <div className="h-64 rounded-xl bg-[var(--color-surface)] animate-pulse" />
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
+
   const xpProgress = ((profile.xp % 100) / 100) * 100;
-  const greeting = new Date().getHours() < 12 ? "Good morning" : new Date().getHours() < 18 ? "Good afternoon" : "Good evening";
+  const greeting =
+    new Date().getHours() < 12
+      ? "Good morning"
+      : new Date().getHours() < 18
+        ? "Good afternoon"
+        : "Good evening";
 
   return (
     <AppShell>
-      {/* Hero greeting */}
-      <div className="relative glass rounded-3xl p-6 mb-6 overflow-hidden animate-slide-up">
-        <div className="absolute -right-8 -top-4 opacity-90 hidden sm:block"><Mascot size={140} /></div>
-        <div className="relative max-w-md">
-          <div className="text-xs text-muted-foreground font-semibold">{greeting}</div>
-          <h1 className="text-2xl md:text-3xl font-bold mt-1">Hey {profile.display_name.split(" ")[0]} 👋</h1>
-          <p className="text-sm text-muted-foreground mt-1">Ready to slay another chapter?</p>
-
-          <div className="mt-4 space-y-2">
-            <div className="flex justify-between text-xs"><span className="font-semibold">Level {profile.level}</span><span className="text-muted-foreground">{profile.xp % 100} / 100 XP</span></div>
-            <Progress value={xpProgress} className="h-2" />
-          </div>
+      {/* Header Row */}
+      <div className="flex items-center justify-between gap-4 mb-5 sm:mb-6 animate-fade-up">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-[var(--color-text-secondary)]">{greeting}</p>
+          <h1 className="text-2xl sm:text-3xl font-bold truncate">
+            Hey {profile.display_name.split(" ")[0]}
+          </h1>
         </div>
+        <button
+          type="button"
+          onClick={() => void loadData()}
+          aria-label="Refresh dashboard"
+          className="tap-spring w-11 h-11 rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] grid place-items-center shrink-0"
+        >
+          <RefreshCw className={`w-4 h-4 ${fetching ? "animate-spin" : ""}`} />
+        </button>
       </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-3 gap-3 mb-6">
-        <StatCard icon={<Flame className="w-5 h-5" />} label="Streak" value={`${profile.current_streak}d`} tint="from-sunshine to-primary" />
-        <StatCard icon={<Zap className="w-5 h-5" />} label="XP" value={profile.xp} tint="from-primary to-cyan" />
-        <StatCard icon={<Timer className="w-5 h-5" />} label="Focus" value={`${Math.floor(profile.total_focus_minutes / 60)}h`} tint="from-cyan to-sunshine" />
-      </div>
-
-      {/* Struggle button */}
-      <Link to="/buddies" search={{ stuck: true }} className="block mb-6">
-        <Card className="glass-strong border-2 border-primary/30 p-5 rounded-3xl hover:scale-[1.01] transition cursor-pointer animate-pulse-glow">
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-primary to-cyan grid place-items-center text-primary-foreground shadow-glow">
-              <AlertCircle className="w-7 h-7" />
+      {/* Phone & Tablet-First 3D Momentum Banner + Asymmetric 2-Column Workspace */}
+      <div className="grid lg:grid-cols-[1.35fr_1fr] xl:grid-cols-[1.5fr_1fr] gap-5 sm:gap-6 lg:gap-8 items-start">
+        {/* Top on Phone/Tablet: Live Status & Struggle Signal */}
+        <div className="space-y-4 lg:order-2 animate-fade-up">
+          <section aria-labelledby="progress-heading" className="studio-3d-card p-5 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-[var(--color-primary)]">
+                  Live Study Momentum
+                </span>
+                <h2 id="progress-heading" className="text-base font-bold mt-0.5">
+                  Level {profile.level} · {profile.class_level || "Student"}
+                </h2>
+              </div>
+              <Link
+                to="/focus"
+                className="tap-spring inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-full bg-[var(--color-primary)] text-white text-xs font-semibold hover:bg-[var(--color-primary-hover)]"
+              >
+                <Timer className="w-3.5 h-3.5" /> Start Sprint
+              </Link>
             </div>
-            <div className="flex-1">
-              <div className="font-bold text-base">I'm stuck on a chapter 😩</div>
-              <div className="text-xs text-muted-foreground">Instantly match with someone fighting the same boss.</div>
-            </div>
-            <span className="text-2xl">🚨</span>
-          </div>
-        </Card>
-      </Link>
 
-      {/* Quick actions */}
-      <div className="grid sm:grid-cols-2 gap-3 mb-6">
-        <ActionCard to="/buddies" icon={<Users />} title="Find a buddy" desc="Match by subject + chapter" tint="from-primary to-cyan" />
-        <ActionCard to="/solve" icon={<Zap />} title="AI Doubt Solver" desc="Hints + step-by-step" tint="from-sunshine to-primary" />
-        <ActionCard to="/focus" icon={<Timer />} title="Pomodoro" desc="25 min focus sprint" tint="from-cyan to-sunshine" />
-      </div>
-
-      {/* Today's chapters */}
-      <h2 className="text-lg font-bold mb-3 mt-4">Continue studying 📚</h2>
-      <div className="grid sm:grid-cols-2 gap-3">
-        {subjects.length === 0 ? (
-          <Card className="glass p-5 rounded-2xl col-span-full text-center text-sm text-muted-foreground">
-            Add subjects in your profile to track them here.
-          </Card>
-        ) : subjects.map((s, i) => (
-          <Card key={i} className="glass p-4 rounded-2xl hover:shadow-glow transition cursor-pointer">
-            <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-primary/20 to-cyan/20 grid place-items-center"><BookOpen className="w-5 h-5 text-primary" /></div>
-              <div className="flex-1 min-w-0">
-                <div className="font-semibold truncate">{s.subject}</div>
-                <div className="text-xs text-muted-foreground truncate">{s.current_chapter || "Tap to set chapter"}</div>
+            <div className="space-y-1.5">
+              <div className="flex justify-between text-xs">
+                <span className="text-[var(--color-text-secondary)]">XP Progress</span>
+                <span className="font-mono font-semibold text-[var(--accent-streak)]">
+                  {profile.xp % 100} / 100 XP
+                </span>
+              </div>
+              <div className="h-2.5 bg-[var(--color-bg)] rounded-full overflow-hidden border border-[var(--color-border)]">
+                <div
+                  className="h-full xp-bar-fill transition-all duration-500 rounded-full"
+                  style={{ width: `${xpProgress}%` }}
+                />
               </div>
             </div>
-          </Card>
-        ))}
-      </div>
 
-      <div className="mt-6 text-xs text-muted-foreground text-center">
-        🌍 {activeBuddies} students on the platform · 🔥 {todayStruggles} stuck right now
+            <div className="grid grid-cols-2 gap-3 pt-1">
+              <div className="p-3 rounded-xl bg-[var(--accent-streak)]/8 border border-[var(--accent-streak)]/20">
+                <div className="text-xs text-[var(--color-text-secondary)]">Streak</div>
+                <div className="text-xl font-bold mt-0.5 flex items-center gap-1.5">
+                  <Flame className="w-4 h-4 text-[var(--accent-streak)]" aria-hidden="true" />
+                  {profile.current_streak}d
+                </div>
+              </div>
+              <div className="p-3 rounded-xl bg-[var(--accent-teal)]/8 border border-[var(--accent-teal)]/20">
+                <div className="text-xs text-[var(--color-text-secondary)]">Total Focus</div>
+                <div className="text-xl font-bold mt-0.5 text-[var(--accent-teal)]">
+                  {Math.floor(profile.total_focus_minutes / 60)}h
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <Link
+            to="/buddies"
+            search={{ stuck: true }}
+            className="studio-3d-card border-[var(--accent-coral)]/25 p-4 sm:p-5 flex items-start gap-3.5"
+          >
+            <div className="w-11 h-11 rounded-xl bg-[var(--accent-coral)] text-white grid place-items-center shrink-0">
+              <AlertCircle className="w-5 h-5" aria-hidden="true" />
+            </div>
+            <div className="flex-1 min-w-0">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-semibold text-sm">I'm stuck on a chapter</span>
+                <ArrowUpRight className="w-4 h-4 text-[var(--accent-coral)]" aria-hidden="true" />
+              </div>
+              <p className="text-xs text-[var(--color-text-secondary)] mt-1">
+                {todayStruggles} peers stuck right now · {activeBuddies} students live
+              </p>
+            </div>
+          </Link>
+        </div>
+
+        {/* Interactive 3D Workspace Tiles & Active Subjects */}
+        <div className="space-y-6 lg:order-1">
+          <section aria-labelledby="tools-heading" className="animate-fade-up stagger-1">
+            <h2 id="tools-heading" className="text-base font-semibold mb-3">
+              Interactive Workspace
+            </h2>
+            <div className="grid grid-cols-2 gap-3 sm:gap-4">
+              <ToolTile
+                to="/notes"
+                icon={FileText}
+                title="Notes & PDFs"
+                desc="Attach & snip"
+                toneClass="bg-[var(--accent-teal)]/12 text-[var(--accent-teal)]"
+                borderClass="hover:border-[var(--accent-teal)]/45"
+              />
+              <ToolTile
+                to="/rooms"
+                icon={FolderKanban}
+                title="Rooms & Groups"
+                desc="Chat, works, polls"
+                toneClass="bg-[var(--color-primary)]/12 text-[var(--color-primary)]"
+                borderClass="hover:border-[var(--color-primary)]/45"
+              />
+              <ToolTile
+                to="/courses"
+                icon={GraduationCap}
+                title="Courses"
+                desc="Upload & learn"
+                toneClass="bg-[var(--accent-streak)]/12 text-[var(--accent-streak)]"
+                borderClass="hover:border-[var(--accent-streak)]/45"
+              />
+              <ToolTile
+                to="/code"
+                icon={Code2}
+                title="Code & Blocks"
+                desc="Colab Py / JS"
+                toneClass="bg-[var(--accent-sky)]/12 text-[var(--accent-sky)]"
+                borderClass="hover:border-[var(--accent-sky)]/45"
+              />
+              <ToolTile
+                to="/planner"
+                icon={Calendar}
+                title="Planner"
+                desc="Calendar grid"
+                toneClass="bg-[var(--accent-streak)]/12 text-[var(--accent-streak)]"
+                borderClass="hover:border-[var(--accent-streak)]/45"
+              />
+              <ToolTile
+                to="/solve"
+                icon={Sparkles}
+                title="AI Solver"
+                desc="Puter.js hints"
+                toneClass="bg-[var(--accent-ai)]/12 text-[var(--accent-ai)]"
+                borderClass="hover:border-[var(--accent-ai)]/45"
+              />
+              <ToolTile
+                to="/flashcards"
+                icon={Layers}
+                title="Flashcards"
+                desc={`${dueCards} due today`}
+                toneClass="bg-[var(--color-success)]/12 text-[var(--color-success)]"
+                borderClass="hover:border-[var(--color-success)]/45"
+              />
+              <ToolTile
+                to="/buddies"
+                icon={Users}
+                title="Buddies"
+                desc="Peer signals"
+                toneClass="bg-[var(--accent-coral)]/12 text-[var(--accent-coral)]"
+                borderClass="hover:border-[var(--accent-coral)]/45"
+              />
+            </div>
+          </section>
+
+          <section aria-labelledby="chapters-heading" className="animate-fade-up stagger-2">
+            <div className="flex items-center justify-between mb-3">
+              <h2 id="chapters-heading" className="text-base font-semibold">
+                Continue studying
+              </h2>
+              <Link
+                to="/profile"
+                className="text-xs font-medium text-[var(--color-primary)] hover:underline"
+              >
+                Edit subjects
+              </Link>
+            </div>
+            {fetching ? (
+              <div className="grid sm:grid-cols-2 gap-3.5 sm:gap-4">
+                <div className="h-20 rounded-xl bg-[var(--color-surface)] animate-pulse" />
+                <div className="h-20 rounded-xl bg-[var(--color-surface)] animate-pulse" />
+              </div>
+            ) : subjects.length === 0 ? (
+              <div className="hig-card p-5 text-center">
+                <p className="text-sm text-[var(--color-text-secondary)]">
+                  No subjects selected yet.
+                </p>
+                <Link
+                  to="/profile"
+                  className="tap-spring inline-flex items-center justify-center mt-3 px-4 min-h-[44px] rounded-lg bg-[var(--color-primary)] text-white text-sm font-semibold"
+                >
+                  Add your subjects
+                </Link>
+              </div>
+            ) : (
+              <div className="grid sm:grid-cols-2 gap-3.5 sm:gap-4">
+                {subjects.map((s) => {
+                  const tone = getSubjectTone(s.subject);
+                  return (
+                    <Link
+                      key={s.subject}
+                      to="/notes"
+                      className={`studio-3d-tile ${tone.borderHover} p-4 flex items-center gap-3`}
+                    >
+                      <div
+                        className={`w-10 h-10 rounded-lg ${tone.iconBg} grid place-items-center shrink-0`}
+                      >
+                        <BookOpen className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0 flex-1">
+                        <div className="font-semibold text-sm truncate">{s.subject}</div>
+                        <div className="text-xs text-[var(--color-text-secondary)] truncate">
+                          {s.current_chapter || "Open chapter notes & PDFs"}
+                        </div>
+                      </div>
+                    </Link>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
       </div>
     </AppShell>
   );
 }
 
-function StatCard({ icon, label, value, tint }: { icon: React.ReactNode; label: string; value: string | number; tint: string }) {
+function ToolTile({
+  to,
+  icon: Icon,
+  title,
+  desc,
+  toneClass,
+  borderClass,
+}: {
+  to: string;
+  icon: typeof FileText;
+  title: string;
+  desc: string;
+  toneClass: string;
+  borderClass: string;
+}) {
   return (
-    <div className="glass rounded-2xl p-3 text-center">
-      <div className={`w-10 h-10 rounded-xl bg-gradient-to-br ${tint} mx-auto grid place-items-center text-primary-foreground shadow-glow mb-1`}>{icon}</div>
-      <div className="text-xl font-bold">{value}</div>
-      <div className="text-[10px] text-muted-foreground uppercase tracking-wider font-semibold">{label}</div>
-    </div>
-  );
-}
-
-function ActionCard({ to, icon, title, desc, tint }: { to: string; icon: React.ReactNode; title: string; desc: string; tint: string }) {
-  return (
-    <Link to={to as never}>
-      <Card className="glass p-4 rounded-2xl hover:shadow-glow hover:scale-[1.02] transition cursor-pointer h-full">
-        <div className="flex items-center gap-3">
-          <div className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${tint} grid place-items-center text-primary-foreground shadow-glow`}>{icon}</div>
-          <div>
-            <div className="font-bold">{title}</div>
-            <div className="text-xs text-muted-foreground">{desc}</div>
-          </div>
+    <Link
+      to={to as never}
+      className={`studio-3d-tile ${borderClass} p-3.5 sm:p-4 flex items-center gap-3 min-h-[68px]`}
+    >
+      <div className={`w-10 h-10 rounded-xl ${toneClass} grid place-items-center shrink-0`}>
+        <Icon className="w-5 h-5" aria-hidden="true" />
+      </div>
+      <div className="min-w-0">
+        <div className="font-semibold text-xs sm:text-sm truncate">{title}</div>
+        <div className="text-[11px] sm:text-xs text-[var(--color-text-secondary)] truncate">
+          {desc}
         </div>
-      </Card>
+      </div>
     </Link>
   );
 }

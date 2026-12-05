@@ -1,0 +1,14 @@
+User-agent: *
+Allow: /
+Allow: /share/
+Disallow: /dashboard
+Disallow: /notes
+Disallow: /pdfs
+Disallow: /planner
+Disallow: /solve
+Disallow: /buddies
+Disallow: /focus
+Disallow: /flashcards
+Disallow: /badges
+Disallow: /profile
+Disallow: /onboarding
