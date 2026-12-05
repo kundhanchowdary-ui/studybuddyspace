@@ -10,6 +10,7 @@ import {
   Plus,
   Save,
   Settings,
+  ShieldCheck,
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
@@ -35,8 +36,10 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { usePomodoro } from "@/hooks/usePomodoro";
-import { idbClearAll, idbGet } from "@/utils/offlineDb";
-import { sanitizePlainText } from "@/utils/sanitize";
+import { deleteAuthenticatedAccount } from "@/services/accountService";
+import { idbGet } from "@/utils/offlineDb";
+import { secureApiFetch } from "@/lib/csrf";
+import { hasValidMagicBytes, sanitizePlainText, validatePasswordStrength } from "@/utils/sanitize";
 
 export const Route = createFileRoute("/profile")({
   component: ProfilePage,
@@ -62,6 +65,18 @@ function ProfilePage() {
   const [tab, setTab] = useState<"settings" | "account">("settings");
   const [deleteConfirm, setDeleteConfirm] = useState("");
   const [showDelete, setShowDelete] = useState(false);
+
+  // Security controls (Password Change + TOTP 2FA)
+  const [newPassword, setNewPassword] = useState("");
+  const [changingPass, setChangingPass] = useState(false);
+  const [mfaFactors, setMfaFactors] = useState<Array<{ id: string; status: string }>>([]);
+  const [enrollingMfa, setEnrollingMfa] = useState<{
+    id: string;
+    qrCode: string;
+    secret: string;
+    code: string;
+  } | null>(null);
+  const [mfaBusy, setMfaBusy] = useState(false);
 
   const [displayName, setDisplayName] = useState("");
   const [bio, setBio] = useState("");
@@ -136,6 +151,13 @@ function ProfilePage() {
     };
   }, [user]);
 
+  useEffect(() => {
+    if (!user) return;
+    supabase.auth.mfa.listFactors().then(({ data }) => {
+      setMfaFactors((data?.totp || []).map((f) => ({ id: f.id, status: f.status })));
+    });
+  }, [user]);
+
   if (!profile) {
     return (
       <AppShell>
@@ -204,6 +226,11 @@ function ProfilePage() {
     }
     if (file.size > MAX_IMAGE_BYTES) {
       toast.error("Avatar must be 6 MB or smaller.");
+      return;
+    }
+    const validSig = await hasValidMagicBytes(file, "image");
+    if (!validSig) {
+      toast.error("File contents do not match a valid PNG, JPEG, or WebP signature.");
       return;
     }
 
@@ -361,30 +388,100 @@ function ProfilePage() {
       return;
     }
     try {
-      const { data: sessionData } = await supabase.auth.getSession();
-      const accessToken = sessionData.session?.access_token;
-      if (accessToken) {
-        const res = await fetch("/api/account/delete", {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${accessToken}`,
-          },
-          body: JSON.stringify({ confirm: "DELETE" }),
-        });
-        if (!res.ok) {
-          const errJson = (await res.json().catch(() => null)) as {
-            error?: { message?: string };
-          } | null;
-          throw new Error(errJson?.error?.message || "Server account deletion failed");
-        }
-      }
-      await idbClearAll();
+      await deleteAuthenticatedAccount();
       await signOut();
       toast.success("Account permanently deleted and local data erased.");
       navigate({ to: "/" });
     } catch (e) {
       toast.error(e instanceof Error ? e.message : "Could not complete account deletion.");
+    }
+  };
+
+  const handlePasswordChange = async () => {
+    const err = validatePasswordStrength(newPassword);
+    if (err) {
+      toast.error(err);
+      return;
+    }
+    setChangingPass(true);
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) throw new Error("Sign in again first.");
+      const res = await secureApiFetch("/api/auth/password", {
+        method: "POST",
+        accessToken: token,
+        body: JSON.stringify({ newPassword }),
+      });
+      const json = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      if (!res.ok) throw new Error(json.error?.message || "Failed to change password");
+      setNewPassword("");
+      toast.success("Password updated! All active sessions revoked — please sign in again.");
+      await signOut();
+      navigate({ to: "/auth" });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Password update failed.");
+    } finally {
+      setChangingPass(false);
+    }
+  };
+
+  const startMfaEnroll = async () => {
+    setMfaBusy(true);
+    try {
+      const { data, error } = await supabase.auth.mfa.enroll({
+        factorType: "totp",
+        friendlyName: "Study Buddy Authenticator",
+      });
+      if (error || !data) throw error || new Error("Could not start 2FA enrollment");
+      setEnrollingMfa({
+        id: data.id,
+        qrCode: data.totp.qr_code,
+        secret: data.totp.secret,
+        code: "",
+      });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Failed to initialize 2FA");
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const confirmMfaEnroll = async () => {
+    if (!enrollingMfa || enrollingMfa.code.trim().length !== 6) {
+      toast.error("Enter the 6-digit code shown in your authenticator app.");
+      return;
+    }
+    setMfaBusy(true);
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId: enrollingMfa.id,
+        code: enrollingMfa.code.trim(),
+      });
+      if (error) throw error;
+      setEnrollingMfa(null);
+      const { data } = await supabase.auth.mfa.listFactors();
+      setMfaFactors((data?.totp || []).map((f) => ({ id: f.id, status: f.status })));
+      toast.success("Two-Factor Authentication enabled!");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Verification code failed.");
+    } finally {
+      setMfaBusy(false);
+    }
+  };
+
+  const disableMfaFactor = async (factorId: string) => {
+    setMfaBusy(true);
+    try {
+      const { error } = await supabase.auth.mfa.unenroll({ factorId });
+      if (error) throw error;
+      const { data } = await supabase.auth.mfa.listFactors();
+      setMfaFactors((data?.totp || []).map((f) => ({ id: f.id, status: f.status })));
+      toast.success("2FA removed.");
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not remove 2FA.");
+    } finally {
+      setMfaBusy(false);
     }
   };
 
@@ -804,6 +901,119 @@ function ProfilePage() {
           </div>
         ) : (
           <div className="space-y-2.5 animate-fade-up stagger-2">
+            {/* Password & 2FA Security Controls */}
+            <div className="hig-card p-4 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-xs font-semibold flex items-center gap-1.5">
+                  <ShieldCheck className="w-4 h-4 text-[var(--color-primary)]" /> Security & 2FA
+                </span>
+                <span className="text-[11px] font-medium text-[var(--color-text-secondary)]">
+                  {mfaFactors.some((f) => f.status === "verified") ? "2FA Enabled" : "2FA Optional"}
+                </span>
+              </div>
+
+              {mfaFactors.some((f) => f.status === "verified") ? (
+                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] px-3 py-2 text-xs">
+                  <span className="text-[var(--color-success)] font-semibold">
+                    Authenticator App Active
+                  </span>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    disabled={mfaBusy}
+                    onClick={() => {
+                      const verified = mfaFactors.find((f) => f.status === "verified");
+                      if (verified) void disableMfaFactor(verified.id);
+                    }}
+                  >
+                    Disable 2FA
+                  </Button>
+                </div>
+              ) : enrollingMfa ? (
+                <div className="space-y-2.5 rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
+                  <p className="text-xs text-[var(--color-text-secondary)]">
+                    Scan in your Authenticator app or enter secret:{" "}
+                    <code className="font-mono text-[11px] select-all">{enrollingMfa.secret}</code>
+                  </p>
+                  <img
+                    src={enrollingMfa.qrCode}
+                    alt="TOTP 2FA QR Code"
+                    className="w-36 h-36 rounded-lg border bg-white p-1"
+                  />
+                  <div className="flex gap-2">
+                    <Input
+                      inputMode="numeric"
+                      maxLength={6}
+                      placeholder="6-digit code"
+                      value={enrollingMfa.code}
+                      onChange={(e) =>
+                        setEnrollingMfa((prev) =>
+                          prev ? { ...prev, code: e.target.value.replace(/\D/g, "") } : null,
+                        )
+                      }
+                      className="min-h-[42px] font-mono"
+                    />
+                    <Button
+                      type="button"
+                      disabled={mfaBusy}
+                      onClick={confirmMfaEnroll}
+                      className="min-h-[42px]"
+                    >
+                      Verify
+                    </Button>
+                  </div>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={mfaBusy}
+                  onClick={startMfaEnroll}
+                  className="tap-spring w-full min-h-[42px] justify-start text-xs"
+                >
+                  Enable Authenticator 2FA (TOTP)
+                </Button>
+              )}
+
+              <div className="pt-2 border-t border-[var(--color-border)] space-y-2">
+                <Label htmlFor="change-pass" className="text-xs">
+                  Change password (checks HIBP breaches & revokes other sessions)
+                </Label>
+                <div className="flex gap-2">
+                  <Input
+                    id="change-pass"
+                    type="password"
+                    placeholder="Strong new password (8+ chars, symbol)"
+                    value={newPassword}
+                    onChange={(e) => setNewPassword(e.target.value)}
+                    className="min-h-[42px]"
+                  />
+                  <Button
+                    type="button"
+                    disabled={changingPass}
+                    onClick={handlePasswordChange}
+                    className="min-h-[42px] shrink-0"
+                  >
+                    {changingPass ? "Saving..." : "Update"}
+                  </Button>
+                </div>
+              </div>
+            </div>
+
+            <Button
+              variant="outline"
+              className="tap-spring w-full min-h-[46px] justify-start"
+              onClick={async () => {
+                await supabase.auth.signOut({ scope: "global" });
+                await signOut();
+                toast.success("Signed out across all devices.");
+                navigate({ to: "/" });
+              }}
+            >
+              <LogOut className="w-4 h-4 mr-3" /> Sign out all devices
+            </Button>
+
             <Button
               variant="outline"
               className="tap-spring w-full min-h-[46px] justify-start"

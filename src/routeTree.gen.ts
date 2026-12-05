@@ -29,9 +29,15 @@ import { Route as ApiPricingRouteImport } from './routes/api.pricing'
 import { Route as ApiHealthRouteImport } from './routes/api.health'
 import { Route as ApiFocusRouteImport } from './routes/api.focus'
 import { Route as ShareNoteSlugRouteImport } from './routes/share.note.$slug'
+import { Route as ApiUploadsVerifyRouteImport } from './routes/api.uploads.verify'
 import { Route as ApiUploadsSignRouteImport } from './routes/api.uploads.sign'
 import { Route as ApiMobileDeviceRouteImport } from './routes/api.mobile.device'
 import { Route as ApiJobsProcessRouteImport } from './routes/api.jobs.process'
+import { Route as ApiAuthSignupRouteImport } from './routes/api.auth.signup'
+import { Route as ApiAuthResetRouteImport } from './routes/api.auth.reset'
+import { Route as ApiAuthPasswordRouteImport } from './routes/api.auth.password'
+import { Route as ApiAuthLoginRouteImport } from './routes/api.auth.login'
+import { Route as ApiAuthCsrfRouteImport } from './routes/api.auth.csrf'
 import { Route as ApiAiSolveRouteImport } from './routes/api.ai.solve'
 import { Route as ApiAccountDeleteRouteImport } from './routes/api.account.delete'
 
@@ -135,6 +141,11 @@ const ShareNoteSlugRoute = ShareNoteSlugRouteImport.update({
   path: '/share/note/$slug',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiUploadsVerifyRoute = ApiUploadsVerifyRouteImport.update({
+  id: '/api/uploads/verify',
+  path: '/api/uploads/verify',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiUploadsSignRoute = ApiUploadsSignRouteImport.update({
   id: '/api/uploads/sign',
   path: '/api/uploads/sign',
@@ -148,6 +159,31 @@ const ApiMobileDeviceRoute = ApiMobileDeviceRouteImport.update({
 const ApiJobsProcessRoute = ApiJobsProcessRouteImport.update({
   id: '/api/jobs/process',
   path: '/api/jobs/process',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthSignupRoute = ApiAuthSignupRouteImport.update({
+  id: '/api/auth/signup',
+  path: '/api/auth/signup',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthResetRoute = ApiAuthResetRouteImport.update({
+  id: '/api/auth/reset',
+  path: '/api/auth/reset',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthPasswordRoute = ApiAuthPasswordRouteImport.update({
+  id: '/api/auth/password',
+  path: '/api/auth/password',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthLoginRoute = ApiAuthLoginRouteImport.update({
+  id: '/api/auth/login',
+  path: '/api/auth/login',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiAuthCsrfRoute = ApiAuthCsrfRouteImport.update({
+  id: '/api/auth/csrf',
+  path: '/api/auth/csrf',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiAiSolveRoute = ApiAiSolveRouteImport.update({
@@ -183,9 +219,15 @@ export interface FileRoutesByFullPath {
   '/api/pricing': typeof ApiPricingRoute
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/ai/solve': typeof ApiAiSolveRoute
+  '/api/auth/csrf': typeof ApiAuthCsrfRoute
+  '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/password': typeof ApiAuthPasswordRoute
+  '/api/auth/reset': typeof ApiAuthResetRoute
+  '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/jobs/process': typeof ApiJobsProcessRoute
   '/api/mobile/device': typeof ApiMobileDeviceRoute
   '/api/uploads/sign': typeof ApiUploadsSignRoute
+  '/api/uploads/verify': typeof ApiUploadsVerifyRoute
   '/share/note/$slug': typeof ShareNoteSlugRoute
 }
 export interface FileRoutesByTo {
@@ -210,9 +252,15 @@ export interface FileRoutesByTo {
   '/api/pricing': typeof ApiPricingRoute
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/ai/solve': typeof ApiAiSolveRoute
+  '/api/auth/csrf': typeof ApiAuthCsrfRoute
+  '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/password': typeof ApiAuthPasswordRoute
+  '/api/auth/reset': typeof ApiAuthResetRoute
+  '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/jobs/process': typeof ApiJobsProcessRoute
   '/api/mobile/device': typeof ApiMobileDeviceRoute
   '/api/uploads/sign': typeof ApiUploadsSignRoute
+  '/api/uploads/verify': typeof ApiUploadsVerifyRoute
   '/share/note/$slug': typeof ShareNoteSlugRoute
 }
 export interface FileRoutesById {
@@ -238,9 +286,15 @@ export interface FileRoutesById {
   '/api/pricing': typeof ApiPricingRoute
   '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/ai/solve': typeof ApiAiSolveRoute
+  '/api/auth/csrf': typeof ApiAuthCsrfRoute
+  '/api/auth/login': typeof ApiAuthLoginRoute
+  '/api/auth/password': typeof ApiAuthPasswordRoute
+  '/api/auth/reset': typeof ApiAuthResetRoute
+  '/api/auth/signup': typeof ApiAuthSignupRoute
   '/api/jobs/process': typeof ApiJobsProcessRoute
   '/api/mobile/device': typeof ApiMobileDeviceRoute
   '/api/uploads/sign': typeof ApiUploadsSignRoute
+  '/api/uploads/verify': typeof ApiUploadsVerifyRoute
   '/share/note/$slug': typeof ShareNoteSlugRoute
 }
 export interface FileRouteTypes {
@@ -267,9 +321,15 @@ export interface FileRouteTypes {
     | '/api/pricing'
     | '/api/account/delete'
     | '/api/ai/solve'
+    | '/api/auth/csrf'
+    | '/api/auth/login'
+    | '/api/auth/password'
+    | '/api/auth/reset'
+    | '/api/auth/signup'
     | '/api/jobs/process'
     | '/api/mobile/device'
     | '/api/uploads/sign'
+    | '/api/uploads/verify'
     | '/share/note/$slug'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -294,9 +354,15 @@ export interface FileRouteTypes {
     | '/api/pricing'
     | '/api/account/delete'
     | '/api/ai/solve'
+    | '/api/auth/csrf'
+    | '/api/auth/login'
+    | '/api/auth/password'
+    | '/api/auth/reset'
+    | '/api/auth/signup'
     | '/api/jobs/process'
     | '/api/mobile/device'
     | '/api/uploads/sign'
+    | '/api/uploads/verify'
     | '/share/note/$slug'
   id:
     | '__root__'
@@ -321,9 +387,15 @@ export interface FileRouteTypes {
     | '/api/pricing'
     | '/api/account/delete'
     | '/api/ai/solve'
+    | '/api/auth/csrf'
+    | '/api/auth/login'
+    | '/api/auth/password'
+    | '/api/auth/reset'
+    | '/api/auth/signup'
     | '/api/jobs/process'
     | '/api/mobile/device'
     | '/api/uploads/sign'
+    | '/api/uploads/verify'
     | '/share/note/$slug'
   fileRoutesById: FileRoutesById
 }
@@ -349,9 +421,15 @@ export interface RootRouteChildren {
   ApiPricingRoute: typeof ApiPricingRoute
   ApiAccountDeleteRoute: typeof ApiAccountDeleteRoute
   ApiAiSolveRoute: typeof ApiAiSolveRoute
+  ApiAuthCsrfRoute: typeof ApiAuthCsrfRoute
+  ApiAuthLoginRoute: typeof ApiAuthLoginRoute
+  ApiAuthPasswordRoute: typeof ApiAuthPasswordRoute
+  ApiAuthResetRoute: typeof ApiAuthResetRoute
+  ApiAuthSignupRoute: typeof ApiAuthSignupRoute
   ApiJobsProcessRoute: typeof ApiJobsProcessRoute
   ApiMobileDeviceRoute: typeof ApiMobileDeviceRoute
   ApiUploadsSignRoute: typeof ApiUploadsSignRoute
+  ApiUploadsVerifyRoute: typeof ApiUploadsVerifyRoute
   ShareNoteSlugRoute: typeof ShareNoteSlugRoute
 }
 
@@ -497,6 +575,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ShareNoteSlugRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/uploads/verify': {
+      id: '/api/uploads/verify'
+      path: '/api/uploads/verify'
+      fullPath: '/api/uploads/verify'
+      preLoaderRoute: typeof ApiUploadsVerifyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/uploads/sign': {
       id: '/api/uploads/sign'
       path: '/api/uploads/sign'
@@ -516,6 +601,41 @@ declare module '@tanstack/react-router' {
       path: '/api/jobs/process'
       fullPath: '/api/jobs/process'
       preLoaderRoute: typeof ApiJobsProcessRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/signup': {
+      id: '/api/auth/signup'
+      path: '/api/auth/signup'
+      fullPath: '/api/auth/signup'
+      preLoaderRoute: typeof ApiAuthSignupRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/reset': {
+      id: '/api/auth/reset'
+      path: '/api/auth/reset'
+      fullPath: '/api/auth/reset'
+      preLoaderRoute: typeof ApiAuthResetRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/password': {
+      id: '/api/auth/password'
+      path: '/api/auth/password'
+      fullPath: '/api/auth/password'
+      preLoaderRoute: typeof ApiAuthPasswordRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/login': {
+      id: '/api/auth/login'
+      path: '/api/auth/login'
+      fullPath: '/api/auth/login'
+      preLoaderRoute: typeof ApiAuthLoginRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/auth/csrf': {
+      id: '/api/auth/csrf'
+      path: '/api/auth/csrf'
+      fullPath: '/api/auth/csrf'
+      preLoaderRoute: typeof ApiAuthCsrfRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/ai/solve': {
@@ -557,9 +677,15 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPricingRoute: ApiPricingRoute,
   ApiAccountDeleteRoute: ApiAccountDeleteRoute,
   ApiAiSolveRoute: ApiAiSolveRoute,
+  ApiAuthCsrfRoute: ApiAuthCsrfRoute,
+  ApiAuthLoginRoute: ApiAuthLoginRoute,
+  ApiAuthPasswordRoute: ApiAuthPasswordRoute,
+  ApiAuthResetRoute: ApiAuthResetRoute,
+  ApiAuthSignupRoute: ApiAuthSignupRoute,
   ApiJobsProcessRoute: ApiJobsProcessRoute,
   ApiMobileDeviceRoute: ApiMobileDeviceRoute,
   ApiUploadsSignRoute: ApiUploadsSignRoute,
+  ApiUploadsVerifyRoute: ApiUploadsVerifyRoute,
   ShareNoteSlugRoute: ShareNoteSlugRoute,
 }
 export const routeTree = rootRouteImport

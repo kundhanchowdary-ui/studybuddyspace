@@ -1,6 +1,8 @@
-import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
+import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { resetCsrfToken } from "@/lib/csrf";
 import { clearOfflineStore } from "@/utils/offlineDb";
 
 export type StudyPreferences = {
@@ -44,6 +46,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(null);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [loading, setLoading] = useState(true);
+  const lastActivityRef = useRef<number>(Date.now());
+  const warnedIdleRef = useRef(false);
 
   const loadProfile = async (uid: string) => {
     const { data } = await supabase.from("profiles").select("*").eq("id", uid).maybeSingle();
@@ -101,6 +105,43 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     };
   }, [user]);
 
+  // 30-minute inactivity session idle timeout
+  useEffect(() => {
+    if (!user) return;
+    const IDLE_WARN_MS = 28 * 60 * 1000;
+    const IDLE_LOGOUT_MS = 30 * 60 * 1000;
+
+    const bump = () => {
+      lastActivityRef.current = Date.now();
+      warnedIdleRef.current = false;
+    };
+
+    const events = ["pointerdown", "keydown", "scroll", "mousemove"] as const;
+    for (const ev of events) {
+      window.addEventListener(ev, bump, { passive: true });
+    }
+
+    const timer = window.setInterval(async () => {
+      const idleMs = Date.now() - lastActivityRef.current;
+      if (idleMs >= IDLE_LOGOUT_MS) {
+        await clearOfflineStore();
+        resetCsrfToken();
+        await supabase.auth.signOut();
+        toast.info("Signed out after 30 minutes of inactivity to protect your account.");
+      } else if (idleMs >= IDLE_WARN_MS && !warnedIdleRef.current) {
+        warnedIdleRef.current = true;
+        toast.warning("Session will auto-lock in 2 minutes due to inactivity.");
+      }
+    }, 30_000);
+
+    return () => {
+      window.clearInterval(timer);
+      for (const ev of events) {
+        window.removeEventListener(ev, bump);
+      }
+    };
+  }, [user]);
+
   return (
     <Ctx.Provider
       value={{
@@ -113,6 +154,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         },
         signOut: async () => {
           await clearOfflineStore();
+          resetCsrfToken();
           await supabase.auth.signOut();
         },
       }}

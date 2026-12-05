@@ -1,20 +1,52 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { getRequestId, handleCorsPreflight, jsonError, jsonSuccess } from "@/server/http";
-import { enforceOriginCsrf, getSupabaseAdmin, requireAuth } from "@/server/security";
+import { z } from "zod";
+import {
+  getRequestId,
+  handleCorsPreflight,
+  jsonError,
+  jsonSuccess,
+  parseJsonBody,
+} from "@/server/http";
+import {
+  enforceOriginCsrf,
+  enforceRateLimit,
+  getSupabaseAdmin,
+  logSecurityEvent,
+  requireAuth,
+} from "@/server/security";
+import { scanUploadedBytes } from "@/server/uploadScanner";
+
+const jobsTriggerSchema = z.object({}).optional().default({});
 
 export const Route = createFileRoute("/api/jobs/process")({
   server: {
     handlers: {
       OPTIONS: async ({ request }) => handleCorsPreflight(request),
 
-      // Admin-only background job runner with exponential backoff & Dead Letter Queue
+      // Admin-only background job runner with MFA step-up, rate limiting, and deep upload malware scan
       POST: async ({ request }) => {
         const requestId = getRequestId(request);
         const csrf = await enforceOriginCsrf(request, requestId);
         if (csrf) return csrf;
 
-        const authRes = await requireAuth(request, requestId, ["admin"]);
+        const authRes = await requireAuth(request, requestId, {
+          allowedRoles: ["admin"],
+          requireAal2ForAdmin: true,
+        });
         if (!authRes.ok) return authRes.response;
+
+        const limited = await enforceRateLimit({
+          request,
+          requestId,
+          scope: "jobs_process",
+          identifier: authRes.auth.userId,
+          limit: 10,
+          windowSeconds: 60,
+        });
+        if (limited) return limited;
+
+        const bodyCheck = await parseJsonBody(request, requestId, jobsTriggerSchema, 2048);
+        if (!bodyCheck.ok) return bodyCheck.response;
 
         try {
           const admin = getSupabaseAdmin();
@@ -42,12 +74,41 @@ export const Route = createFileRoute("/api/jobs/process")({
 
             try {
               if (job.job_type === "scan_uploaded_file") {
-                const payload = job.payload_json as { fileId?: string };
+                const payload = job.payload_json as { fileId?: string; storagePath?: string };
                 if (payload.fileId) {
-                  await admin
+                  const { data: meta } = await admin
                     .from("uploaded_files")
-                    .update({ scan_status: "clean" })
-                    .eq("id", payload.fileId);
+                    .select("mime_type, storage_path")
+                    .eq("id", payload.fileId)
+                    .maybeSingle();
+
+                  if (meta?.storage_path) {
+                    const { data: blob, error: dlErr } = await admin.storage
+                      .from("study-uploads")
+                      .download(meta.storage_path);
+                    if (dlErr || !blob) throw new Error("Upload file missing for scan");
+                    const bytes = new Uint8Array(await blob.arrayBuffer());
+                    const scan = scanUploadedBytes(bytes, meta.mime_type);
+                    if (!scan.clean) {
+                      await admin.storage.from("study-uploads").remove([meta.storage_path]);
+                      await admin
+                        .from("uploaded_files")
+                        .update({ scan_status: "quarantined" })
+                        .eq("id", payload.fileId);
+                      await logSecurityEvent({
+                        userId: authRes.auth.userId,
+                        eventType: "upload_quarantined",
+                        ipHash: authRes.auth.ipHash,
+                        requestId,
+                        meta: { fileId: payload.fileId, reason: scan.reason },
+                      });
+                    } else {
+                      await admin
+                        .from("uploaded_files")
+                        .update({ scan_status: "clean" })
+                        .eq("id", payload.fileId);
+                    }
+                  }
                 }
               }
 

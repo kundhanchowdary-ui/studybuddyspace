@@ -1,11 +1,13 @@
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useEffect, useRef, useState } from "react";
 import { useAuth } from "@/lib/auth";
+import { secureApiFetch } from "@/lib/csrf";
+import { supabase } from "@/integrations/supabase/client";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { ALLOWED_IMAGE_TYPES, MAX_IMAGE_BYTES, SUBJECTS } from "@/config/study";
-import { hasValidMagicBytes, sanitizePlainText } from "@/utils/sanitize";
+import { hasValidMagicBytes, sanitizeAiOutput, sanitizePlainText } from "@/utils/sanitize";
 import { idbGet, idbSet } from "@/utils/offlineDb";
 import { useOfflineSync } from "@/hooks/useOfflineSync";
 import {
@@ -134,23 +136,55 @@ function Solve() {
 
     try {
       const cleanQ = sanitizePlainText(question, 2000);
-      const promptText = `${SYSTEM_INSTRUCTION}\n\nSubject: ${subject}\nQuestion: ${
-        cleanQ || "Read and guide me through the question in the attached image."
-      }${imageData ? "\n[Student attached an image of the problem]" : ""}`;
+      const userQuestion = `${cleanQ || "Read and guide me through the question in the attached problem."}${
+        imageData ? "\n[Student attached an image of the problem]" : ""
+      }`;
 
-      const result = await window.puter.ai.chat(promptText, { stream: true });
+      const {
+        data: { session },
+      } = await supabase.auth.getSession();
+      if (!session?.access_token) {
+        throw new Error("Please sign in to use the AI Doubt Solver.");
+      }
+
+      const guardRes = await secureApiFetch("/api/ai/solve", {
+        method: "POST",
+        accessToken: session.access_token,
+        body: JSON.stringify({ task: "solve", subject, input: userQuestion }),
+      });
+
+      const guardJson = (await guardRes.json().catch(() => ({}))) as {
+        systemPrompt?: string;
+        sanitizedInput?: string;
+        error?: { message?: string };
+      };
+
+      if (!guardRes.ok) {
+        throw new Error(guardJson.error?.message || "Request blocked by AI security policy.");
+      }
+
+      const sysPrompt = guardJson.systemPrompt || SYSTEM_INSTRUCTION;
+      const safeUserPrompt = guardJson.sanitizedInput || userQuestion;
+
+      const result = await window.puter.ai.chat(
+        [
+          { role: "system", content: sysPrompt },
+          { role: "user", content: safeUserPrompt },
+        ],
+        { stream: true },
+      );
 
       if (result && Symbol.asyncIterator in Object(result)) {
         for await (const chunk of result as AsyncIterable<{ text?: string }>) {
           if (cancelRef.current) break;
           if (chunk?.text) {
-            setAnswer((prev) => prev + chunk.text);
+            setAnswer((prev) => sanitizeAiOutput(prev + chunk.text));
           }
         }
       } else {
         const text =
           (result as { message?: { content?: string } })?.message?.content || String(result || "");
-        setAnswer(text);
+        setAnswer(sanitizeAiOutput(text));
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : "AI request failed";

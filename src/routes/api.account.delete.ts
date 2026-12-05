@@ -28,7 +28,10 @@ export const Route = createFileRoute("/api/account/delete")({
         const csrfErr = await enforceOriginCsrf(request, requestId);
         if (csrfErr) return csrfErr;
 
-        const authRes = await requireAuth(request, requestId);
+        const authRes = await requireAuth(request, requestId, {
+          requireAal2ForAdmin: true,
+          requireAal2IfEnrolled: true,
+        });
         if (!authRes.ok) return authRes.response;
 
         const rateErr = await enforceRateLimit({

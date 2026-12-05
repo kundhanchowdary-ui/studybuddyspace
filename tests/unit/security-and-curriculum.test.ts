@@ -1,6 +1,11 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { sanitizePlainText, scheduleSm2 } from "../../src/utils/sanitize.ts";
+import {
+  sanitizeAiOutput,
+  sanitizePlainText,
+  scheduleSm2,
+  validatePasswordStrength,
+} from "../../src/utils/sanitize.ts";
 import {
   getClassCategory,
   getSafeRedirect,
@@ -8,7 +13,13 @@ import {
   getSubjectTone,
   getSubjectsForCurriculum,
 } from "../../src/config/study.ts";
-import { detectPromptInjection } from "../../src/server/security.ts";
+import {
+  constantTimeEqual,
+  detectPromptInjection,
+  matchHibpRangeResponse,
+  sha1UppercaseHex,
+} from "../../src/server/security.ts";
+import { scanUploadedBytes } from "../../src/server/uploadScanner.ts";
 import { isEncryptedEnvelope } from "../../src/utils/crypto.ts";
 
 describe("Security sanitization & redirect guards", () => {
@@ -39,6 +50,45 @@ describe("Security sanitization & redirect guards", () => {
     assert.equal(isEncryptedEnvelope({ __sb_enc: 1, alg: "AES-GCM", iv: "abc", ct: "xyz" }), true);
     assert.equal(isEncryptedEnvelope({ title: "plaintext note" }), false);
     assert.equal(isEncryptedEnvelope(null), false);
+  });
+
+  it("enforces strong passwords and performs HIBP k-anonymity suffix matching", async () => {
+    assert.ok(validatePasswordStrength("weak") !== null);
+    assert.ok(validatePasswordStrength("alllower1!") !== null);
+    assert.equal(validatePasswordStrength("StudyB#2026!"), null);
+
+    const sha = await sha1UppercaseHex("password");
+    assert.equal(sha, "5BAA61E4C9B93F3F0682250B6CF8331B7EE68FD8");
+    const mockRange = `1E4C9B93F3F0682250B6CF8331B7EE68FD8:3861493\r\nAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA:1\r\n`;
+    assert.equal(matchHibpRangeResponse(mockRange, sha.slice(5)), true);
+    assert.equal(matchHibpRangeResponse(mockRange, "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"), false);
+  });
+
+  it("sanitizes AI markdown outputs against XSS/javascript links", () => {
+    const unsafe = "Click [here](javascript:alert(1)) <script>evil()</script> **Hint 1**";
+    const clean = sanitizeAiOutput(unsafe);
+    assert.equal(clean.includes("<script"), false);
+    assert.equal(clean.includes("javascript:"), false);
+    assert.ok(clean.includes("**Hint 1**"));
+  });
+
+  it("scans uploaded bytes for magic signature and active PDF script payloads", () => {
+    const cleanPdf = new TextEncoder().encode("%PDF-1.7\n1 0 obj\n<< /Type /Catalog >>\nendobj");
+    assert.equal(scanUploadedBytes(cleanPdf, "application/pdf").clean, true);
+
+    const maliciousPdf = new TextEncoder().encode(
+      "%PDF-1.7\n1 0 obj\n<< /OpenAction << /S /JavaScript /JS (app.alert(1)) >> >>",
+    );
+    assert.equal(scanUploadedBytes(maliciousPdf, "application/pdf").clean, false);
+
+    const spoofedPng = new TextEncoder().encode("<html><script>alert(1)</script></html>");
+    assert.equal(scanUploadedBytes(spoofedPng, "image/png").clean, false);
+  });
+
+  it("compares CSRF tokens in constant time", () => {
+    assert.equal(constantTimeEqual("abc123", "abc123"), true);
+    assert.equal(constantTimeEqual("abc123", "abc124"), false);
+    assert.equal(constantTimeEqual("abc123", "abc1234"), false);
   });
 });
 

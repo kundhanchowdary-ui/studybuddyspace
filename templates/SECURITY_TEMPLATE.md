@@ -1,218 +1,144 @@
-# Authentication, Session & Security Architecture — Study Buddy (`studybuddyspace`)
+# Comprehensive Security Hardening Report — Study Buddy (`studybuddyspace`)
 
-> **Document Status:** Phase 7 — Auth, Identity, Privacy & Secrets Specification (Pre-Implementation Gate)  
-> **Date:** December 4, 2026  
-> **Synthesized Using:** `agency-data-privacy-officer`, `agency-privacy-engineer`, `agency-backend-architect`, `agency-sre-site-reliability-engineer`  
-> **Approved Inputs:** [PRD.md](../docs/01-project/PRD.md), [ARCHITECTURE.md](../docs/02-architecture/ARCHITECTURE.md), [DATABASE_TEMPLATE.md](./DATABASE_TEMPLATE.md), [API_TEMPLATE.md](./API_TEMPLATE.md)  
-> **Scope Rule:** Design and security specification only. No application code modified in this phase.
+> **Document Status:** Production Security Hardening Pass Complete (Verified December 5, 2026)  
+> **Synthesized Using:** `agency-privacy-engineer`, `agency-data-privacy-officer`, `agency-backend-architect`, `agency-code-reviewer`  
+> **Live Database Project:** `wbmomnsusxjxxfnogpja` (Supabase Managed PostgreSQL + Auth + Storage + Realtime)
 
 ---
 
-## Section 1 — Authentication Method
+## Executive Before / After Summary
 
-- **Selected Pattern:** **Hybrid Authentication (JWT Access + Rotating Refresh Tokens via Supabase Auth + HttpOnly SSR/CSRF Cookies + Google OAuth 2.0 PKCE)**
-- **Options Evaluated & Justification:**
-  - _Pure Server-Side Session Cookie:_ Great for monolithic SSR, but Study Buddy uses Supabase PostgREST + Realtime WebSockets directly from the browser (`auth.uid()` RLS), which require a short-lived signed JWT.
-  - _Pure Magic Link / Passkey-Only:_ Too much friction for Class 9–12 students who frequently switch between school, home, and shared devices without reliable email/passkey sync.
-  - _Why Hybrid Wins:_ Combines **1-click Google OAuth (PKCE)** and **Email + Password** with short-lived JWTs (`15–30 min`), **rotating server-tracked refresh tokens** (`auth.sessions` / `auth.refresh_tokens`), and `HttpOnly; Secure; SameSite=Lax` cookies for SSR/anti-circumvention state.
-
----
-
-## Section 2 — User Registration / Signup
-
-### Fields Collected
-
-- **Required:** `email` (RFC-validated, lowercased), `password` (`8–72` chars), `birth_month` + `birth_year` (COPPA age gate), `terms_accepted` (`true`).
-- **Optional:** `display_name` (defaults to `"Student"` until `/onboarding`), `marketing_opt_in` (`false` default).
-
-### Password Requirements & Breach Checking
-
-- Minimum **8 characters** (recommended `12+`), maximum `72` bytes (bcrypt safety).
-- Reject common/weak passwords (dictionary check) and check against **HaveIBeenPwned (HIBP) Pwned Passwords API** using **k-anonymity** (send only the first 5 characters of the uppercase SHA-1 hash; never transmit the plaintext password or full hash).
-
-### Email Verification
-
-- **Required before full workspace access:** New email/password signups receive a 24-hour signed verification link; unverified accounts cannot post to `/buddies`, share public notes, or upload PDFs. (Google OAuth accounts with `email_verified: true` are auto-verified.)
-
-### Age Gate at Signup (COPPA & Minor Safety Compliance)
-
-- **UI Rule:** Display neutral **`Birth Month`** and **`Birth Year`** dropdowns with **no pre-selected adult year** (default placeholder: `"Select month / year"`).
-- **Zero-Hint Rule:** Do **NOT** display _"You must be 13+ to join"_ or _"Under 13s cannot register"_ on the age-gate screen.
-- **Anti-Retry Cookie Lock:** If submitted birth month/year calculates age **`< 13`**, set a signed `HttpOnly; Secure; SameSite=Lax` cookie (`sb_age_lock=1; Max-Age=86400`) and show a neutral message (_"We're sorry, you are not eligible to create an independent account right now."_), blocking immediate Back-button retries with a fake adult birth year.
-- **Under-13 Discovery & Parental Consent / Erasure Rule (`agency-data-privacy-officer`):** If an account is ever discovered to belong to a child under 13, immediately **suspend processing and hard-delete all personal data** (`auth.admin.deleteUser` → `CASCADE`) unless **Verifiable Parental Consent (VPC)** is obtained and recorded before any data collection.
-
-### Consent Checkboxes (GDPR Art. 6(1)(a) / DPDP)
-
-- **Terms of Service & Privacy Policy:** Explicit, **unchecked** checkbox (`required`).
-- **Marketing / Product Updates:** **Separate, unchecked** checkbox (`optional`)—never bundled with Terms of Service.
+| Security Control Domain           | Before Hardening                                                                                                                                             | After Hardening                                                                                                                                                                                                                                  | Verification Evidence                                                                               |
+| :-------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------- |
+| **Document HTTP Headers**         | Only `/api/*` returned security headers; SSR HTML pages lacked middleware CSP/HSTS/X-Frame                                                                   | Global TanStack Start middleware (`src/start.ts`) + Cloudflare `public/_headers` apply full headers across SSR pages, assets, and API routes                                                                                                     | Integration tests + `src/start.ts` + `public/_headers`                                              |
+| **HTTPS & Cookie Prefixing**      | Client JS `document.cookie` wrote `sb_age_lock=1` without `HttpOnly`; `sidebar.tsx` lacked `SameSite`/`Secure`                                               | Server `buildHardenedCookie()` issues `__Host-` prefixed, `HttpOnly`, `SameSite`, `Secure` (HTTPS) cookies; non-localhost HTTP redirects 301 to HTTPS                                                                                            | `src/server/http.ts`, `src/routes/api.auth.csrf.ts`, `src/routes/api.auth.signup.ts`                |
+| **CSRF & Payload DoS**            | Origin check only; no CSRF double-submit token; `/api/jobs/process` lacked body limit                                                                        | `/api/auth/csrf` mints 256-bit CSRF token; constant-time double-submit `X-CSRF-Token` verification + `256 KB` API cap in `src/start.ts` + route Zod byte caps                                                                                    | `src/server/security.ts`, `src/lib/csrf.ts`, tests                                                  |
+| **Auth Rate Limit, Enum & Reset** | Client called Supabase GoTrue directly (only GoTrue global limits, 6-char min password, no HIBP check, no per-user cap)                                      | Server endpoints `/api/auth/login`, `/signup`, `/reset`, `/password` enforce per-IP + per-account limits, timing equalization, min 8-char complexity, **live HIBP k-anonymity**, 30m reset TTL, and global session revocation on password change | `src/routes/api.auth.*.ts`, Supabase Auth config patch                                              |
+| **MFA & Concurrent Sessions**     | TOTP MFA unused; no concurrent session limit or idle timeout                                                                                                 | Authenticator TOTP 2FA enroll/challenge/verify in `/profile` & `/auth`; `requireAuth()` enforces AAL2 for admins & enrolled sensitive routes; max 5 concurrent FIFO sessions (`public.user_sessions`); 30-min client inactivity auto-lock        | `src/server/security.ts`, `src/lib/auth.tsx`, `supabase/migrations/20261205220000_*`                |
+| **AI Prompt & Output Guard**      | `/solve` called `window.puter.ai.chat` directly bypassing `/api/ai/solve`; raw AI text unvalidated                                                           | `/solve` and `src/lib/ai.ts` gate every request through `/api/ai/solve` (injection detection + daily DB quota) and sanitize responses via `sanitizeAiOutput()`                                                                                   | `src/routes/solve.tsx`, `src/lib/ai.ts`, `src/utils/sanitize.ts`                                    |
+| **DOM XSS & Code Sandbox**        | `chart.tsx` used `dangerouslySetInnerHTML`; `/code` ran JS in same-origin Blob Worker                                                                        | Removed `dangerouslySetInnerHTML` completely (`chart.tsx` uses validated CSS vars); `/code` executes JS in an **opaque null-origin `<iframe sandbox="allow-scripts">`**                                                                          | `src/components/ui/chart.tsx`, `src/routes/code.tsx`                                                |
+| **File Upload Malware Scan**      | `api.jobs.process.ts` marked uploads `clean` blindly without inspecting bytes                                                                                | Shared binary scanner (`src/server/uploadScanner.ts`) verifies `%PDF-`/PNG/JPEG/WebP signatures and blocks active `/JavaScript`/`/Launch`/`<script>` payloads in `/api/uploads/verify` + job worker                                              | `src/server/uploadScanner.ts`, `src/routes/api.uploads.verify.ts`, `src/routes/api.jobs.process.ts` |
+| **Database & Storage RLS**        | All tables had RLS, but 4 directory tables (`profiles`, `struggles`, `user_badges`, `user_subjects`) and `avatars` `storage.objects` allowed `public` SELECT | Migrations `20261205210000` & `20261205220000` tighten student tables & `storage.objects` `SELECT` to `TO authenticated`; added `security_alerts` + 90-day log cleanup RPC                                                                       | Supabase migrations applied remotely + verified via `pg_policies`                                   |
 
 ---
 
-## Section 3 — Login
+## Section 1 — Transport Security
 
-- **Identifier:** `email` (normalized lowercase, trimmed).
-- **Password Verification:** Constant-time verification (`argon2id` / `bcrypt` inside Supabase GoTrue) to eliminate timing side-channel attacks.
-- **Failed Attempt Rate Limiting:**
-  - `10` failed attempts per `15 minutes` per IP + progressive exponential backoff (`2s`, `4s`, `8s`) after `5` consecutive failures on an account.
-- **Consistent Anti-User-Enumeration Errors:** Always return HTTP `401` with **`"Invalid email or password."`**—never reveal whether an email exists, is unverified, or used Google OAuth.
-- **"Remember Me":** Standard session uses a `7-day` rotating refresh token; checking `"Remember me"` extends the refresh window to `30 days` (idle timeout `14 days`).
-- **Device & Session Tracking:** `/profile` → **Active Sessions** lists device/browser metadata, approximate region, last active timestamp, and a **`Revoke`** / **`Sign out all other devices`** button.
+- **HSTS (`Strict-Transport-Security`):** Configured across both API responses (`src/server/http.ts`) and SSR HTML/static responses (`src/start.ts`, `public/_headers`):
+  - `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
+- **HTTPS Everywhere & Upgrade Redirects:**
+  - `src/start.ts` redirects non-localhost plain HTTP (`X-Forwarded-Proto: http`) requests via `301` to `https://`.
+  - Document CSP emits `upgrade-insecure-requests` so subresources never downgrade to HTTP.
+- **TLS Version:** Enforced by Cloudflare Edge & Supabase Cloud TLS termination (`TLS 1.2` minimum, `TLS 1.3` preferred).
+- **Hardened Cookies & `__Host-` Prefixes:**
+  - `buildHardenedCookie()` (`src/server/http.ts`) prefixes `__Host-` whenever `isHttpsRequest(request)` is true and enforces `Path=/; HttpOnly; Secure; SameSite=Strict|Lax`.
+  - Server-minted CSRF cookie (`__Host-sb_csrf`, `SameSite=Strict; HttpOnly`) and COPPA age-lock cookie (`__Host-sb_age_lock`, `SameSite=Lax; HttpOnly`) replace insecure JS-accessible security cookies.
+  - UI-only sidebar toggle (`src/components/ui/sidebar.tsx`) sets `; SameSite=Lax` (plus `; Secure` on HTTPS).
 
----
+## Section 2 — Cross-Origin & Request Protections
 
-## Section 4 — Session Management
+- **Strict CORS Allowlist (`src/server/http.ts`):** Explicit origin matching via `getAllowedOrigins(request)` (`http://localhost:5173`, `http://127.0.0.1:5173`, configured `VITE_APP_URL`, request origin). Zero wildcard `*`. Explicit methods (`GET, POST, PUT, PATCH, DELETE, OPTIONS`) and explicit headers (`Authorization, Content-Type, X-Request-Id, X-CSRF-Token, X-App-Platform, X-App-Version`).
+- **Directory Listing Disabled:**
+  - Supabase Storage bucket `study-uploads` has `public = false` with zero public `SELECT` policies on `storage.objects`.
+  - Migration `20261205220000` replaces public `SELECT` on `storage.objects` (`avatars`) with owner-scoped `TO authenticated`, eliminating anonymous object enumeration while public avatar asset URLs still resolve by direct key.
+- **CSRF Protection:** `enforceOriginCsrf()` (`src/server/security.ts`) enforces strict `Origin`/`Referer` allowlisting plus constant-time (`constantTimeEqual`) double-submit validation (`__Host-sb_csrf` cookie matched against `X-CSRF-Token` header via `src/lib/csrf.ts`).
+- **Request Size Limits:** `src/start.ts` rejects any `/api/*` request exceeding `262,144` bytes (`413 PAYLOAD_TOO_LARGE`) early, and `parseJsonBody()` enforces per-endpoint byte limits (`2 KB`–`32 KB`).
+- **Referrer-Policy:** `strict-origin-when-cross-origin` on every response.
 
-| Parameter                    | Configuration                                                        | Security Rationale                                                                      |
-| :--------------------------- | :------------------------------------------------------------------- | :-------------------------------------------------------------------------------------- |
-| **Session Storage**          | Server-side `auth.sessions` + `auth.refresh_tokens` (Postgres)       | Enables instant remote revocation, concurrent session caps, and reuse detection.        |
-| **Access Token TTL**         | **15 – 30 minutes** (`900s – 1800s`)                                 | Limits blast radius if a short-lived JWT is intercepted.                                |
-| **Refresh Token TTL**        | **7 days** (default) / **30 days** (`Remember me`)                   | Balances student convenience with periodic re-authentication.                           |
-| **Token Rotation**           | Rotate refresh token on **every** refresh, login, & privilege change | Reusing an already-rotated refresh token revokes the entire session family.             |
-| **Password Change / Reset**  | **Invalidate 100% of active sessions & refresh tokens**              | Immediately locks out any attacker holding a stolen session.                            |
-| **Concurrent Session Limit** | Max **5 active sessions** per user (oldest evicted FIFO)             | Prevents credential sharing across large groups while allowing phone + laptop + tablet. |
-| **Cookie Flags**             | `Secure; HttpOnly; SameSite=Lax; Path=/`                             | Blocks JS access (`XSS`), plain-HTTP transmission, and cross-site POST CSRF.            |
+## Section 3 — Authentication & Session Hardening
 
-```http
-Set-Cookie: sb_csrf=7f9c...; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=3600
-Set-Cookie: sb_age_lock=1; Path=/; Secure; HttpOnly; SameSite=Lax; Max-Age=86400
-```
+- **Per-IP & Per-Account Rate Limiting:**
+  - `POST /api/auth/login`: 15 req / 15 min per IP hash + 8 req / 15 min per email hash.
+  - `POST /api/auth/signup`: 10 req / 15 min per IP hash + 5 req / hr per email hash.
+  - `POST /api/auth/reset`: 5 req / 15 min per IP hash + 3 req / hr per email hash.
+  - `POST /api/auth/password`: 5 req / 15 min per authenticated user ID.
+  - All other `/api/*` routes (`/api/health`, `/api/ai/solve`, `/api/focus`, `/api/uploads/sign`, `/api/uploads/verify`, `/api/account/delete`, `/api/jobs/process`, `/api/mobile/device`, `/api/pricing`) enforce DB-backed sliding-window `consume_rate_limit` with memory fallback.
+- **Anti-User-Enumeration:** Uniform error messages (`401 "Invalid email or password."`, `202` uniform responses on signup & reset) plus >= 180ms timing equalization on `/api/auth/login` and `/api/auth/reset`.
+- **Reset Link TTL & Session Invalidation:**
+  - Supabase Auth config patched live (`mailer_otp_exp = 1800` = 30-minute single-use recovery/OTP TTL, `refresh_token_rotation_enabled = true`, `security_refresh_token_reuse_interval = 10`).
+  - Password updates via `POST /api/auth/password` immediately call `admin.auth.admin.signOut(token, "global")` and clear `public.user_sessions` rows, invalidating 100% of prior sessions.
+- **Password Complexity & Breach Checking:** `validatePasswordStrength()` enforces `8–72` chars, upper, lower, digit, and symbol; `checkPasswordBreachedHibp()` queries HaveIBeenPwned k-anonymity API (5-character SHA-1 prefix only with `Add-Padding: true`) before signup and password changes.
+- **MFA Enforcement:** TOTP Authenticator enrollment/verify UI added to `/profile` and challenge flow added to `/auth`; `requireAuth()` enforces `aal2` for `admin` accounts and for any MFA-enrolled user invoking `/api/account/delete`, `/api/auth/password`, or `/api/jobs/process`.
+- **Session Idle Timeout & Concurrent Limits:**
+  - 30-minute inactivity watcher in `src/lib/auth.tsx` clears IndexedDB caches/keys and signs out cleanly after 30 minutes idle.
+  - `public.register_user_session()` tracks active sessions and evicts oldest beyond `5` concurrent sessions FIFO.
 
----
+## Section 4 — Input & Output Protections
 
-## Section 5 — Multi-Factor Authentication (MFA)
+- **Sanitization & Encoding:** `sanitizePlainText()` (`src/utils/sanitize.ts`) and `sanitizeText()` (`src/server/http.ts`) normalize Unicode (`NFC`/`NFKC`), strip control/NUL bytes, and encode/strip HTML tags before persistence.
+- **Allowlist Zod Validation:** All API routes parse payloads via strict `zod` schemas with explicit types, lengths, patterns, and enums (`parseJsonBody`).
+- **Zero `dangerouslySetInnerHTML`:** Removed the sole occurrence from `src/components/ui/chart.tsx`; replaced with strict color-allowlist `<style>` text node. All Markdown renders through `react-markdown` (raw HTML tags escaped by default) + `sanitizeAiOutput()` stripping unsafe `javascript:`/`data:text/html` links and scripts.
+- **Code Execution Isolation:** `/code` executes JavaScript inside an opaque null-origin `<iframe sandbox="allow-scripts">` (no `allow-same-origin`) with a strict iframe CSP and 3-second execution kill timer.
 
-| Method                                                     | Status              | Use Case                                                        |
-| :--------------------------------------------------------- | :------------------ | :-------------------------------------------------------------- |
-| **TOTP Authenticator App** (Google Auth, Authy, 1Password) | **Primary (v1)**    | Standard 6-digit RFC 6238 code for students & staff             |
-| **WebAuthn / Passkeys** (Touch ID, Face ID, Windows Hello) | **Optional (v1.5)** | Phishing-resistant hardware/biometric 2FA                       |
-| **SMS / Email OTP**                                        | **Not Primary**     | Avoided as primary MFA due to SIM-swap & inbox-compromise risks |
+## Section 5 — File Upload Security
 
-- **When MFA Is Required:**
-  - **Mandatory:** All `admin` and `moderator` accounts.
-  - **Step-Up Challenge (when enrolled):** Changing email/password, disabling MFA, exporting full workspace, or deleting account.
-- **Backup Codes:** Generate **10 single-use 10-character codes** at enrollment; display **once** for download/print; store **only Argon2/SHA-256 hashes** in DB (`used_at` marked on redemption).
+- **Strict Allowlists & Size Caps:**
+  - Avatars (`avatars` bucket): `image/png`, `image/jpeg`, `image/webp` only, max `6 MB`.
+  - Study uploads (`study-uploads` private bucket): `application/pdf`, `image/png`, `image/jpeg`, `image/webp` only, max `25 MB`.
+  - Client filename characters sanitized (`/[^a-zA-Z0-9._-]/g` -> `_`), stored under `${userId}/${uuid}-${safeName}`.
+- **Signed URLs & Post-Upload Malware/Signature Scanning:**
+  - `POST /api/uploads/sign` creates private single-use signed upload URLs + `uploaded_files` (`scan_status = 'pending'`) + `background_jobs` entry.
+  - `src/server/uploadScanner.ts` (`POST /api/uploads/verify` + `POST /api/jobs/process`) downloads private storage bytes, verifies binary magic headers (`%PDF-`, PNG, JPEG, WebP), rejects PDF `/JavaScript`, `/JS`, `/Launch`, `/RichMedia`, `<script>`, or polyglot HTML/PHP tags, deletes malicious files immediately, sets `scan_status = 'quarantined'`, and logs security alerts.
 
-### MFA Enrollment & Verification Flows
+## Section 6 — Server-Side Secrets
 
-```text
-[MFA ENROLLMENT]
-Profile Security -> "Enable 2FA" -> Server generates TOTP secret + otpauth:// QR
-  -> User scans in Authenticator App -> Enters 6-digit TOTP code
-  -> Server verifies code -> Stores encrypted secret + generates 10 hashed backup codes
-  -> User downloads backup codes -> MFA active (AAL2)
+- **Zero Secrets in Frontend / Git:** Client bundles receive only public `VITE_SUPABASE_URL` and `VITE_SUPABASE_PUBLISHABLE_KEY` (`VITE_*`). AI uses user-pays client Puter.js (`0` server AI keys).
+- **Server-Only Runtime Secrets:** `SUPABASE_SERVICE_ROLE_KEY` is read exclusively in server files (`src/server/security.ts`, `src/integrations/supabase/client.server.ts`).
+- **Git Protection:** `.env` is ignored via `.gitignore` and verified untracked (`git ls-files .env` empty); `.env.example` contains placeholder templates only. In production, runtime secrets belong in Cloudflare Worker Secrets / Supabase Edge Secrets.
 
-[MFA VERIFICATION]
-User submits Email + Password (AAL1) -> Server checks mfa_factors
-  -> If enrolled: Return challenge_id (do NOT issue full AAL2 session yet)
-  -> User enters 6-digit TOTP (or Backup Code) -> Rate limit: 5 tries / 15m
-  -> Valid -> Issue AAL2 JWT + rotate session
-```
+## Section 7 — Database Security
 
----
+- **Row-Level Security (`RLS`) Enabled on Every Table:** All **29 `public` tables** (all 27 core/feature tables + `user_sessions` + `security_alerts`) have `ALTER TABLE ... ENABLE ROW LEVEL SECURITY` verified live on Supabase.
+- **Least-Privilege Roles & Parameterized Queries:** All queries execute via typed Supabase PostgREST queries or parameterized `SECURITY DEFINER` PL/pgSQL RPCs with fixed `SET search_path = public` (zero dynamic SQL). Application clients run strictly under `anon` / `authenticated` JWT roles with zero `DROP`, `CREATE DATABASE`, or superuser privileges; internal operational functions (`consume_rate_limit`, `register_user_session`, `evaluate_security_alerts`, `purge_expired_security_events`) revoke `PUBLIC`/`anon`/`authenticated` execute and grant strictly to `service_role`.
+- **At-Rest Encryption:** Managed Supabase PostgreSQL + Storage AES-256 encryption at rest, complemented by browser **Web Crypto AES-256-GCM** encryption for IndexedDB offline notes/flashcards/planner caches (`src/utils/crypto.ts`).
 
-## Section 6 — Password Reset
+## Section 8 — Logging, Alerting & Retention
 
-1. **Request (`POST /api/v1/auth/password-reset/request`):**
-   - Rate-limited: **3 requests / 15 min per IP** AND **3 requests / hour per email**.
-   - **Anti-Enumeration:** Always returns `202 Accepted` with `"If an account with that email exists, we sent a password reset link."`
-2. **Reset Token:** Cryptographically random **256-bit** token (`crypto.getRandomValues`), stored **only as SHA-256 hash**, **`30-minute` TTL**, **single-use** (`used_at` timestamp).
-3. **Reset Form & Post-Reset Hardening:**
-   - Enforces full password policy + HIBP breach check.
-   - Atomically marks token `used_at = now()`, updates password hash, **invalidates all active sessions**, and sends a **"Your password was changed"** security alert email.
+- **Centralized Security Events (`public.security_events` + `logStructured`):** Logs auth failures/successes, age blocks, CSRF/origin blocks, RBAC denials, MFA step-up requirements, rate-limit hits, prompt-injection attempts, quarantined uploads, password changes, and account deletions—always stamped with `requestId` and `ipHash`.
+- **Log Redaction:** `REDACT_KEYS` in `src/server/http.ts` strips `password`, `authorization`, `cookie`, `token`, `secret`, `apikey`, `service_role`, `email`, `phone`, `otp`, and `totp` from all structured log payloads.
+- **Automated Anomaly Alerts (`public.security_alerts` + `evaluate_security_alerts()`):** Triggers `high`/`critical` alerts on brute-force login bursts (`>= 10` in 15 min), mass password resets (`>= 5` in 10 min), privilege escalation attempts (`rbac_denied`), and malicious upload quarantines.
+- **90-Day Retention Policy:** `public.purge_expired_security_events(90)` prunes aged audit events and stale rate-limit buckets cleanly while operational teams review `security_alerts` weekly.
 
-```ts
-// Conceptual server-side password reset confirmation flow
-async function confirmPasswordReset(rawToken: string, newPassword: string) {
-  const tokenHash = await sha256Hex(rawToken);
-  const record = await db.findValidResetToken(tokenHash); // expires_at > now() AND used_at IS NULL
-  if (!record) throw new UnauthorizedError("Reset link is invalid or expired.");
+## Section 9 — Security Headers Summary
 
-  await assertPasswordNotBreached(newPassword); // HIBP k-anonymity check
-  await db.transaction(async (tx) => {
-    await tx.markResetTokenUsed(record.id);
-    await tx.updateUserPasswordHash(record.userId, await hashPassword(newPassword));
-    await tx.revokeAllUserSessions(record.userId); // Force re-login everywhere
-  });
-  await mailer.sendPasswordChangedNotice(record.userId);
-}
-```
+Both SSR HTML/asset responses (`src/start.ts`, `public/_headers`) and JSON API endpoints (`src/server/http.ts`) enforce:
 
----
+- `Strict-Transport-Security: max-age=31536000; includeSubDomains; preload`
+- `Content-Security-Policy` (API: `default-src 'none'; frame-ancestors 'none'`; Document: restricted allowlist for Supabase, Puter.js, Pyodide CDN, `object-src 'none'`, `frame-ancestors 'none'`, `upgrade-insecure-requests`)
+- `X-Content-Type-Options: nosniff`
+- `X-Frame-Options: DENY`
+- `X-XSS-Protection: 1; mode=block`
+- `Referrer-Policy: strict-origin-when-cross-origin`
+- `Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()`
 
-## Section 7 — Account Management
+## Section 10 — AI-Specific Security
 
-- **Update Profile (`PATCH /api/v1/users/me`):** Changing `email` requires current password / MFA step-up AND sends a verification link to the **new** email before switching.
-- **Change Password:** Requires `currentPassword` verification (plus MFA if enrolled) and immediately revokes all other sessions.
-- **Download My Data (`POST /api/v1/users/me/export` — GDPR Art. 20 Portability):** Generates a 5-minute signed `.zip` containing profile JSON, Markdown notes, flashcards, planner blocks, and PDFs.
-- **Deactivate vs. Delete (`DELETE /api/v1/users/me` — GDPR Art. 17 / DPDP Right to Erasure):**
-  - _Deactivate (Optional Soft-Pause):_ Sets `show_in_buddy_feed = false` and disables login until reactivated.
-  - _Delete Account (Hard Erasure):_ Requires typed `"DELETE"` confirmation (+ MFA if enabled). Runs `account-delete` Edge Function to delete all private Storage objects (`/pdfs`, `/note-assets`, `/doubt-snips`), calls `auth.admin.deleteUser(uid)` (`ON DELETE CASCADE` across all user tables), anonymizes `audit_logs.actor_user_id = NULL`, and logs a non-PII erasure completion record (`agency-privacy-engineer` rule).
+- **System Prompt Isolation & Injection Guard:** System prompts are built server-side in `/api/ai/solve`; user input is sanitized and scanned with `detectPromptInjection()` before Puter.js execution.
+- **Output Validation:** `sanitizeAiOutput()` strips `<script>`, `<iframe>`, `<form>`, `<object>`, `<embed>`, and `javascript:` / `data:text/html` links before rendering or saving to Notes/Flashcards.
+- **Per-User AI Caps & Zero PII Transmission:** Enforced daily database quota (`check_and_increment_ai_usage` + `pricing_plans.daily_ai_limit`) plus 20 req/min rate limit. Because Puter.js runs under user-pays billing (`p_cost_microusd: 0`), server AI billing spikes are prevented; prompts send only academic subject + sanitized study question (zero email, phone, or profile PII).
 
 ---
 
-## Section 8 — Secrets Management (Critical)
+## Section 11 — Security Verification Checklist
 
-- **Never commit `.env` or real secrets to Git:** `.env` and `.dev.vars` must remain in `.gitignore`; only `.env.example` with empty placeholder keys is committed.
-- **Zero Secrets & Zero AI API Keys in Frontend:**
-  - `VITE_*` variables may hold **only** public client config (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`).
-  - **No AI API keys exist anywhere** (client or server) because AI doubt solving runs client-side via **Puter.js (`puter.ai.chat`)**.
-- **Runtime Injection & Production Secrets Manager:**
-  - Server-only secrets (`SUPABASE_SERVICE_ROLE_KEY`, SMTP API key, Sentry auth token, Wrangler deploy token) are stored in **Supabase Edge Secrets**, **Cloudflare Worker Secrets**, and **GitHub Actions Encrypted Secrets**—loaded strictly from environment variables at runtime.
-
----
-
-## Section 9 — Security Headers & Cookies (Auth-Specific)
-
-```http
-Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
-X-Content-Type-Options: nosniff
-X-Frame-Options: DENY
-Referrer-Policy: strict-origin-when-cross-origin
-Access-Control-Allow-Origin: https://studybuddyspace.com
-Access-Control-Allow-Credentials: true
-Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE, OPTIONS
-Access-Control-Allow-Headers: Authorization, Content-Type, X-Request-Id, X-CSRF-Token
-```
-
-- **CSRF Protection:** State-changing API calls require `Authorization: Bearer <jwt>` (non-ambient header) plus a double-submit `X-CSRF-Token` matching an `HttpOnly` cookie on any cookie-authenticated SSR form handlers (login, logout, password change).
-- **CORS:** Strictly locked to `https://studybuddyspace.com` and `https://www.studybuddyspace.com` (`http://localhost:5173` in dev only). Never `*` with credentials.
-
----
-
-## Section 10 — Logging & Monitoring (Auth)
-
-- **Events Logged (with `requestId`, `ipHash`, `userAgent`, `timestamp`):**
-  - `auth.signup.success` / `auth.signup.age_blocked`
-  - `auth.login.success` / `auth.login.failed`
-  - `auth.password_reset.requested` / `auth.password_reset.completed`
-  - `auth.mfa.enrolled` / `auth.mfa.verified` / `auth.mfa.failed`
-  - `auth.session.created` / `auth.session.revoked` / `auth.session.reuse_detected`
-- **Zero Sensitive Data in Logs:** **Never** log plaintext passwords, reset tokens, JWTs, backup codes, or raw emails in application error logs.
-- **Alerting Rules:**
-  - `>= 20` failed logins from a single IP in 5 min (credential stuffing).
-  - `>= 10` password reset requests across distinct accounts from one IP in 10 min.
-  - Refresh-token reuse detection (`auth.session.reuse_detected`).
-- **Retention:** Auth security logs retained **90 days** hot, **1 year** archived in immutable audit storage.
-
----
-
-## Section 11 — Mobile-Specific (PWA & Future Native)
-
-- **Secure Local Storage:**
-  - _v1 Web PWA:_ Never store secrets or raw tokens in plain `localStorage` where avoidable; **`signOut()` explicitly purges all user-scoped IndexedDB (`idb`) stores and Workbox caches** so shared/family devices cannot leak notes or sessions.
-  - _Post-v1 Native App:_ Store refresh tokens strictly in **iOS Keychain** (`kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly`) and **Android Keystore / EncryptedSharedPreferences**—never `SharedPreferences` or `UserDefaults`.
-- **Biometric Authentication (Post-v1 Native):** Support **Face ID / Touch ID** and **Android BiometricPrompt** as an app-unlock gate before releasing Keychain/Keystore session tokens.
-- **App-Level Session Timeout:** Require re-authentication (or biometric/MFA prompt) after **15 minutes** of inactivity before sensitive actions (delete account, export data, change email/password).
-- **Push Notification Token Registration:** Device push tokens (`VAPID` subscription / `FCM` / `APNs`) are registered **only** over an authenticated `POST /api/v1/notifications/devices` call bound to `auth.uid()`, and deleted immediately on `logout` or account deletion.
-
----
-
-## Security & Identity Gate Checklist
-
-- [x] Hybrid JWT + rotating refresh token + OAuth PKCE architecture defined
-- [x] COPPA age gate (`birth_month` + `birth_year`, no pre-fill, no `<13` hint, lock cookie, `<13` delete/VPC rule) specified
-- [x] Constant-time password check, HIBP k-anonymity breach check, and anti-enumeration errors enforced
-- [x] Session rotation, password-change full session invalidation, and `HttpOnly; Secure; SameSite=Lax` cookies defined
-- [x] TOTP MFA + hashed single-use backup codes specified for admins & sensitive actions
-- [x] Zero secrets in Git/frontend and zero server AI API keys (Puter.js client-side AI) verified
-- [x] Auth logging (`requestId`, zero secrets/passwords) and brute-force alerting configured
+- [x] **HSTS enabled** (`max-age=31536000; includeSubDomains; preload` on SSR pages & API routes)
+- [x] **CSRF tokens on all state-changing operations** (Origin/Referer check + double-submit `__Host-sb_csrf` / `X-CSRF-Token` constant-time check)
+- [x] **CORS locked to specific origins** (`getAllowedOrigins()` allowlist, no `*`)
+- [x] **Directory listing disabled** (`study-uploads` private, `storage.objects` SELECT scoped to authenticated owners)
+- [x] **Request size limits on all endpoints** (`256 KB` global middleware + per-route `parseJsonBody` limits returning `413`)
+- [x] **Rate limiting on all endpoints** (`enforceRateLimit` across all 13 API routes including `/api/health` and `/api/jobs/process`)
+- [x] **Auth endpoints rate-limited per IP and per user** (`/api/auth/login`, `/api/auth/signup`, `/api/auth/reset`, `/api/auth/password`)
+- [x] **User enumeration prevented** (uniform error/202 responses + timing equalization on auth routes)
+- [x] **Reset links expire after use/TTL** (`mailer_otp_exp = 1800s` 30-min recovery TTL in Supabase Auth)
+- [x] **Sessions reset on password change** (`/api/auth/password` calls `admin.auth.admin.signOut(..., 'global')` + purges `user_sessions`)
+- [x] **Secure cookie flags set** (`__Host-` on HTTPS + `HttpOnly; SameSite; Secure; Path=/`)
+- [x] **Input sanitization on all write paths** (`sanitizePlainText` / `sanitizeText` / Zod allowlists)
+- [x] **Prompt injection blocked (AI features)** (`/api/ai/solve` gate wired across `/solve`, `/notes`, `/courses`, `/code` + `sanitizeAiOutput`)
+- [x] **AI usage capped per user** (`check_and_increment_ai_usage` daily DB quota + 20/min rate limit)
+- [x] **File type allow-list enforced** (PNG/JPEG/WebP/PDF MIME allowlist + bucket config + client & server magic-byte verification)
+- [x] **Security/malware scanning on uploads** (`src/server/uploadScanner.ts` via `/api/uploads/verify` & `/api/jobs/process` quarantines invalid signatures & embedded PDF scripts; no third-party ClamAV daemon on edge runtime—byte/signature active-content inspection implemented)
+- [x] **No secrets in frontend/git** (verified `git ls-files .env` empty, `.gitignore` protects `.env`, zero service keys in `VITE_*`)
+- [x] **Row-level security on all user tables** (all 29 `public` tables verified `rowsecurity = true`)
+- [x] **Database least-privilege user** (clients use `anon`/`authenticated` roles only; `service_role` isolated to server handlers; fixed `search_path` RPCs)
+- [x] **Security events logged** (`public.security_events` + `public.security_alerts` with `requestId` and automatic redaction)
+- [x] **All security headers present** (`HSTS`, `CSP`, `X-Content-Type-Options`, `X-Frame-Options`, `X-XSS-Protection`, `Referrer-Policy`, `Permissions-Policy`)

@@ -1,4 +1,6 @@
 import { supabase } from "@/integrations/supabase/client";
+import { secureApiFetch } from "@/lib/csrf";
+import { sanitizeAiOutput } from "@/utils/sanitize";
 
 export interface GeneratedCard {
   front: string;
@@ -26,37 +28,28 @@ async function guardWithServer(
   subject: string,
   input: string,
 ): Promise<{ systemPrompt?: string }> {
-  try {
-    const {
-      data: { session },
-    } = await supabase.auth.getSession();
-    if (!session?.access_token) return {};
-
-    const resp = await fetch("/api/ai/solve", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${session.access_token}`,
-      },
-      body: JSON.stringify({ task, subject, input }),
-    });
-
-    if (!resp.ok) {
-      const errBody = (await resp.json().catch(() => null)) as {
-        error?: { message?: string };
-      } | null;
-      if (resp.status === 400 || resp.status === 429) {
-        throw new Error(errBody?.error?.message || "AI request blocked by server policy.");
-      }
-      return {};
-    }
-
-    const data = (await resp.json()) as { systemPrompt?: string };
-    return { systemPrompt: data.systemPrompt };
-  } catch (e) {
-    if (e instanceof Error && /disallowed|cap|rate/i.test(e.message)) throw e;
-    return {};
+  const {
+    data: { session },
+  } = await supabase.auth.getSession();
+  if (!session?.access_token) {
+    throw new Error("Please sign in to use AI features.");
   }
+
+  const resp = await secureApiFetch("/api/ai/solve", {
+    method: "POST",
+    accessToken: session.access_token,
+    body: JSON.stringify({ task, subject, input }),
+  });
+
+  if (!resp.ok) {
+    const errBody = (await resp.json().catch(() => null)) as {
+      error?: { message?: string };
+    } | null;
+    throw new Error(errBody?.error?.message || "AI request blocked by server security policy.");
+  }
+
+  const data = (await resp.json()) as { systemPrompt?: string };
+  return { systemPrompt: data.systemPrompt };
 }
 
 export async function runPuterChat(
@@ -79,7 +72,7 @@ export async function runPuterChat(
     ],
     { model: "gpt-4o-mini", stream: false },
   );
-  return extractPuterText(res).trim();
+  return sanitizeAiOutput(extractPuterText(res));
 }
 
 export async function summarizeWithPuter(subject: string, noteBody: string): Promise<string> {

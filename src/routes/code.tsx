@@ -387,47 +387,67 @@ async function getPyodideRuntime() {
   return pyodidePromise;
 }
 
+// Isolate user JavaScript inside an opaque null-origin sandboxed iframe
+// (no allow-same-origin -> zero access to IndexedDB, localStorage, cookies, or /api/* endpoints)
 function runJsInWorker(code: string): Promise<string> {
   return new Promise((resolve) => {
-    const workerSource = `
-      self.onmessage = function(e) {
-        const logs = [];
-        const console = {
-          log: (...args) => logs.push(args.map(a => typeof a === 'object' ? JSON.stringify(a) : String(a)).join(' ')),
-          error: (...args) => logs.push('ERR: ' + args.map(String).join(' ')),
-          warn: (...args) => logs.push('WARN: ' + args.map(String).join(' '))
-        };
-        try {
-          const fn = new Function('console', e.data);
-          const ret = fn(console);
-          if (ret !== undefined) logs.push(String(ret));
-          self.postMessage({ out: logs.join('\\n') || '(executed with no output)' });
-        } catch (err) {
-          self.postMessage({ out: 'Error: ' + ((err && err.message) ? err.message : String(err)) });
-        }
-      };
-    `;
-    const blob = new Blob([workerSource], { type: "application/javascript" });
-    const url = URL.createObjectURL(blob);
-    const worker = new Worker(url);
+    if (typeof document === "undefined") {
+      resolve("JavaScript execution is available only in browser mode.");
+      return;
+    }
+
+    const iframe = document.createElement("iframe");
+    iframe.setAttribute("sandbox", "allow-scripts");
+    iframe.style.display = "none";
+    const execId = crypto.randomUUID();
+
+    const cleanup = () => {
+      window.removeEventListener("message", onMessage);
+      window.clearTimeout(timer);
+      iframe.remove();
+    };
+
     const timer = window.setTimeout(() => {
-      worker.terminate();
-      URL.revokeObjectURL(url);
+      cleanup();
       resolve("Execution timed out (> 3s). Check for infinite loops.");
     }, 3000);
-    worker.onmessage = (ev) => {
-      window.clearTimeout(timer);
-      worker.terminate();
-      URL.revokeObjectURL(url);
-      resolve((ev.data as { out?: string }).out || "");
+
+    const onMessage = (ev: MessageEvent) => {
+      if (ev.source !== iframe.contentWindow) return;
+      const payload = ev.data as { execId?: string; out?: string } | null;
+      if (!payload || payload.execId !== execId) return;
+      cleanup();
+      resolve(String(payload.out || ""));
     };
-    worker.onerror = (err) => {
-      window.clearTimeout(timer);
-      worker.terminate();
-      URL.revokeObjectURL(url);
-      resolve(err.message || "Worker execution error");
+
+    window.addEventListener("message", onMessage);
+
+    iframe.srcdoc = `<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline';"></head><body><script>
+      window.addEventListener('message', function(ev) {
+        const msg = ev.data || {};
+        if (msg.execId !== ${JSON.stringify(execId)}) return;
+        const logs = [];
+        const console = {
+          log: function() { logs.push(Array.prototype.map.call(arguments, function(a){ try { return typeof a === 'object' ? JSON.stringify(a) : String(a); } catch(e) { return String(a); } }).join(' ')); },
+          error: function() { logs.push('ERR: ' + Array.prototype.map.call(arguments, String).join(' ')); },
+          warn: function() { logs.push('WARN: ' + Array.prototype.map.call(arguments, String).join(' ')); }
+        };
+        try {
+          const fn = new Function('console', String(msg.code || ''));
+          const ret = fn(console);
+          if (ret !== undefined) logs.push(String(ret));
+          ev.source.postMessage({ execId: msg.execId, out: logs.join('\\n') || '(executed with no output)' }, '*');
+        } catch (err) {
+          ev.source.postMessage({ execId: msg.execId, out: 'Error: ' + ((err && err.message) ? err.message : String(err)) }, '*');
+        }
+      });
+    ${"</scr"}ipt></body></html>`;
+
+    iframe.onload = () => {
+      iframe.contentWindow?.postMessage({ execId, code }, "*");
     };
-    worker.postMessage(code);
+
+    document.body.appendChild(iframe);
   });
 }
 

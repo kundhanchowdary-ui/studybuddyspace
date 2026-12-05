@@ -1,4 +1,4 @@
-﻿export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
+export type Json = string | number | boolean | null | { [key: string]: Json | undefined } | Json[];
 
 export type Database = {
   // Allows to automatically instantiate createClient with right options
@@ -827,6 +827,40 @@ export type Database = {
           },
         ];
       };
+      security_alerts: {
+        Row: {
+          acknowledged: boolean;
+          alert_type: string;
+          created_at: string;
+          details_json: NonNullable<Json>;
+          id: string;
+          ip_hash: string | null;
+          severity: string;
+          user_id: string | null;
+        };
+        ComputedFields: never;
+        Insert: {
+          acknowledged?: boolean;
+          alert_type: string;
+          created_at?: string;
+          details_json?: NonNullable<Json>;
+          id?: string;
+          ip_hash?: string | null;
+          severity: string;
+          user_id?: string | null;
+        };
+        Update: {
+          acknowledged?: boolean;
+          alert_type?: string;
+          created_at?: string;
+          details_json?: NonNullable<Json>;
+          id?: string;
+          ip_hash?: string | null;
+          severity?: string;
+          user_id?: string | null;
+        };
+        Relationships: [];
+      };
       security_events: {
         Row: {
           created_at: string;
@@ -1139,6 +1173,37 @@ export type Database = {
           },
         ];
       };
+      user_sessions: {
+        Row: {
+          created_at: string;
+          id: string;
+          ip_hash: string;
+          last_active_at: string;
+          token_hash: string;
+          user_agent: string;
+          user_id: string;
+        };
+        ComputedFields: never;
+        Insert: {
+          created_at?: string;
+          id?: string;
+          ip_hash: string;
+          last_active_at?: string;
+          token_hash: string;
+          user_agent?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          ip_hash?: string;
+          last_active_at?: string;
+          token_hash?: string;
+          user_agent?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       user_subjects: {
         Row: {
           created_at: string;
@@ -1198,10 +1263,15 @@ export type Database = {
           retry_after_seconds: number;
         }[];
       };
+      evaluate_security_alerts: {
+        Args: { p_event_type: string; p_ip_hash: string; p_user_id?: string };
+        Returns: undefined;
+      };
       is_room_admin: { Args: { p_room_id: string; p_user_id: string }; Returns: boolean };
       is_room_member: { Args: { p_room_id: string; p_user_id: string }; Returns: boolean };
       is_room_staff: { Args: { p_room_id: string; p_user_id: string }; Returns: boolean };
       join_room_by_code: { Args: { p_code: string }; Returns: string };
+      purge_expired_security_events: { Args: { p_retention_days?: number }; Returns: number };
       record_focus_session: {
         Args: {
           p_chapter: string;
@@ -1216,6 +1286,16 @@ export type Database = {
           session_id: string;
           xp_earned: number;
         }[];
+      };
+      register_user_session: {
+        Args: {
+          p_ip_hash: string;
+          p_max_concurrent?: number;
+          p_token_hash: string;
+          p_user_agent?: string;
+          p_user_id: string;
+        };
+        Returns: undefined;
       };
     };
     Enums: {

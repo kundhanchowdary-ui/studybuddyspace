@@ -1,4 +1,5 @@
 import { supabase } from "@/integrations/supabase/client";
+import { secureApiFetch } from "@/lib/csrf";
 import { idbClearAll } from "@/utils/offlineDb";
 
 /** Permanently delete the signed-in user's account and purge local encrypted caches. */
@@ -8,12 +9,9 @@ export async function deleteAuthenticatedAccount(): Promise<void> {
   if (!accessToken) {
     throw new Error("Active session required before account deletion.");
   }
-  const res = await fetch("/api/account/delete", {
+  const res = await secureApiFetch("/api/account/delete", {
     method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      Authorization: `Bearer ${accessToken}`,
-    },
+    accessToken,
     body: JSON.stringify({ confirm: "DELETE" }),
   });
   if (!res.ok) {

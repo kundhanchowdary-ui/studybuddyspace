@@ -3,16 +3,19 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
+import { secureApiFetch } from "@/lib/csrf";
 import { getSafeRedirect } from "@/config/study";
+import { validatePasswordStrength } from "@/utils/sanitize";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { LiquidTabs } from "@/components/LiquidTabs";
 import { toast } from "sonner";
-import { Eye, EyeOff, ArrowLeft, Sparkles } from "lucide-react";
+import { Eye, EyeOff, ArrowLeft, ShieldCheck, Sparkles } from "lucide-react";
 
 const searchSchema = z.object({
   redirect: z.string().optional(),
+  mode: z.string().optional(),
 });
 
 export const Route = createFileRoute("/auth")({
@@ -47,16 +50,6 @@ const MONTHS = [
 const CURRENT_YEAR = new Date().getFullYear();
 const YEARS = Array.from({ length: 85 }, (_, idx) => String(CURRENT_YEAR - idx));
 
-function hasAgeLockCookie(): boolean {
-  if (typeof document === "undefined") return false;
-  return document.cookie.split(";").some((c) => c.trim().startsWith("sb_age_lock=1"));
-}
-
-function setAgeLockCookie() {
-  if (typeof document === "undefined") return;
-  document.cookie = "sb_age_lock=1; Path=/; Max-Age=86400; SameSite=Lax";
-}
-
 function isAtLeast13(monthStr: string, yearStr: string): boolean {
   const monthIdx = MONTHS.indexOf(monthStr);
   const year = Number(yearStr);
@@ -75,6 +68,7 @@ function AuthPage() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [newRecoveryPass, setNewRecoveryPass] = useState("");
   const [showPass, setShowPass] = useState(false);
   const [name, setName] = useState("");
   const [birthMonth, setBirthMonth] = useState("");
@@ -84,6 +78,8 @@ function AuthPage() {
   const [ageBlocked, setAgeBlocked] = useState(false);
   const [authMode, setAuthMode] = useState<"signin" | "signup">("signin");
   const [resetMode, setResetMode] = useState(false);
+  const [recoveryMode, setRecoveryMode] = useState(search.mode === "recovery");
+  const [mfaPending, setMfaPending] = useState<{ factorId: string; code: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [fieldErrors, setFieldErrors] = useState<{
     email?: string;
@@ -92,25 +88,41 @@ function AuthPage() {
   }>({});
 
   useEffect(() => {
-    setAgeBlocked(hasAgeLockCookie());
+    const {
+      data: { subscription },
+    } = supabase.auth.onAuthStateChange((event) => {
+      if (event === "PASSWORD_RECOVERY") {
+        setRecoveryMode(true);
+      }
+    });
+    return () => subscription.unsubscribe();
   }, []);
 
   useEffect(() => {
-    if (!loading && user) navigate({ to: safeRedirect as never });
-  }, [user, loading, navigate, safeRedirect]);
+    if (!loading && user && !mfaPending && !recoveryMode) {
+      navigate({ to: safeRedirect as never });
+    }
+  }, [user, loading, navigate, safeRedirect, mfaPending, recoveryMode]);
 
   const validateField = (field: "email" | "password", val: string) => {
     const schema = field === "email" ? emailSchema : passwordSchema;
     const res = schema.safeParse(val);
+    let errMsg = res.success ? undefined : res.error.issues[0]?.message;
+    if (!errMsg && field === "password" && authMode === "signup") {
+      errMsg = validatePasswordStrength(val) || undefined;
+    }
     setFieldErrors((prev) => ({
       ...prev,
-      [field]: res.success ? undefined : res.error.issues[0]?.message,
+      [field]: errMsg,
     }));
   };
 
   const handleEmail = async (mode: "signin" | "signup") => {
     const eRes = emailSchema.safeParse(email);
-    const pRes = passwordSchema.safeParse(password);
+    const pRes =
+      mode === "signin"
+        ? z.string().min(1).max(72).safeParse(password)
+        : passwordSchema.safeParse(password);
     if (!eRes.success || !pRes.success) {
       setFieldErrors({
         email: eRes.success ? undefined : eRes.error.issues[0]?.message,
@@ -120,6 +132,11 @@ function AuthPage() {
     }
 
     if (mode === "signup") {
+      const complexityErr = validatePasswordStrength(pRes.data);
+      if (complexityErr) {
+        setFieldErrors({ password: complexityErr });
+        return;
+      }
       if (ageBlocked) {
         setFieldErrors({ form: "Account creation is currently unavailable on this browser." });
         return;
@@ -129,12 +146,7 @@ function AuthPage() {
         return;
       }
       if (!isAtLeast13(birthMonth, birthYear)) {
-        setAgeLockCookie();
         setAgeBlocked(true);
-        setFieldErrors({
-          form: "We're sorry, you are not eligible to create an independent account right now.",
-        });
-        return;
       }
       if (!termsAccepted) {
         setFieldErrors({
@@ -148,29 +160,69 @@ function AuthPage() {
     setBusy(true);
     try {
       if (mode === "signup") {
-        const { error } = await supabase.auth.signUp({
-          email: eRes.data,
-          password: pRes.data,
-          options: {
-            emailRedirectTo: `${window.location.origin}${safeRedirect}`,
-            data: {
-              full_name: name.trim().slice(0, 60) || eRes.data.split("@")[0],
-              age_attested_13_plus: true,
-              marketing_opt_in: marketingOptIn,
-            },
-          },
+        const res = await secureApiFetch("/api/auth/signup", {
+          method: "POST",
+          body: JSON.stringify({
+            email: eRes.data,
+            password: pRes.data,
+            fullName: name.trim().slice(0, 60),
+            birthMonth: MONTHS.indexOf(birthMonth),
+            birthYear: Number(birthYear),
+            termsAccepted: true,
+            marketingOptIn,
+            redirectTo: safeRedirect,
+          }),
         });
-        if (error) throw error;
-        toast.success("Account created! Check your inbox to verify your email.");
+        const payload = (await res.json().catch(() => ({}))) as {
+          error?: { message?: string };
+          message?: string;
+        };
+        if (!res.ok) {
+          if (res.status === 403) setAgeBlocked(true);
+          setFieldErrors({ form: payload.error?.message || "Unable to complete registration." });
+          return;
+        }
+        toast.success(
+          payload.message || "Account verification email sent if eligible. Check your inbox.",
+        );
       } else {
-        const { error } = await supabase.auth.signInWithPassword({
-          email: eRes.data,
-          password: pRes.data,
+        const res = await secureApiFetch("/api/auth/login", {
+          method: "POST",
+          body: JSON.stringify({ email: eRes.data, password: pRes.data }),
         });
-        if (error) {
-          // Consistent anti-enumeration error message
+        const payload = (await res.json().catch(() => ({}))) as {
+          error?: { message?: string };
+          access_token?: string;
+          refresh_token?: string;
+          mfaEnrolled?: boolean;
+        };
+
+        if (!res.ok || !payload.access_token || !payload.refresh_token) {
+          setFieldErrors({
+            form:
+              res.status === 429
+                ? payload.error?.message || "Too many attempts. Please wait before trying again."
+                : "Invalid email or password.",
+          });
+          return;
+        }
+
+        const { error: sessErr } = await supabase.auth.setSession({
+          access_token: payload.access_token,
+          refresh_token: payload.refresh_token,
+        });
+        if (sessErr) {
           setFieldErrors({ form: "Invalid email or password." });
           return;
+        }
+
+        if (payload.mfaEnrolled) {
+          const { data: factors } = await supabase.auth.mfa.listFactors();
+          const totp = factors?.totp?.find((f) => f.status === "verified");
+          if (totp) {
+            setMfaPending({ factorId: totp.id, code: "" });
+            return;
+          }
         }
         toast.success("Welcome back!");
       }
@@ -186,6 +238,30 @@ function AuthPage() {
     }
   };
 
+  const verifyMfaChallenge = async () => {
+    if (!mfaPending || mfaPending.code.trim().length !== 6) {
+      setFieldErrors({ form: "Enter the 6-digit code from your authenticator app." });
+      return;
+    }
+    setBusy(true);
+    setFieldErrors({});
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({
+        factorId: mfaPending.factorId,
+        code: mfaPending.code.trim(),
+      });
+      if (error) {
+        setFieldErrors({ form: "Invalid verification code." });
+        return;
+      }
+      setMfaPending(null);
+      toast.success("Two-factor authentication verified!");
+      navigate({ to: safeRedirect as never });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const handlePasswordReset = async () => {
     const eRes = emailSchema.safeParse(email);
     if (!eRes.success) {
@@ -194,12 +270,51 @@ function AuthPage() {
     }
     setBusy(true);
     try {
-      await supabase.auth.resetPasswordForEmail(eRes.data, {
-        redirectTo: `${window.location.origin}/auth`,
+      const res = await secureApiFetch("/api/auth/reset", {
+        method: "POST",
+        body: JSON.stringify({ email: eRes.data }),
       });
-      // Consistent anti-enumeration response
+      if (res.status === 429) {
+        toast.error("Too many reset requests. Please try again shortly.");
+        return;
+      }
       toast.success("If an account with that email exists, a reset link was sent.");
       setResetMode(false);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleCompleteRecovery = async () => {
+    const strengthErr = validatePasswordStrength(newRecoveryPass);
+    if (strengthErr) {
+      setFieldErrors({ password: strengthErr });
+      return;
+    }
+    setBusy(true);
+    setFieldErrors({});
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const token = sessionData.session?.access_token;
+      if (!token) {
+        setFieldErrors({ form: "Recovery session expired. Request a new password reset link." });
+        return;
+      }
+      const res = await secureApiFetch("/api/auth/password", {
+        method: "POST",
+        accessToken: token,
+        body: JSON.stringify({ newPassword: newRecoveryPass }),
+      });
+      const data = (await res.json().catch(() => ({}))) as { error?: { message?: string } };
+      if (!res.ok) {
+        setFieldErrors({ form: data.error?.message || "Password reset failed." });
+        return;
+      }
+      await supabase.auth.signOut();
+      setRecoveryMode(false);
+      toast.success(
+        "Password updated & all prior sessions revoked. Sign in with your new password.",
+      );
     } finally {
       setBusy(false);
     }
@@ -271,7 +386,57 @@ function AuthPage() {
           </div>
         )}
 
-        {resetMode ? (
+        {mfaPending ? (
+          <div className="space-y-4">
+            <div className="flex items-center gap-2 text-sm font-semibold text-[var(--color-primary)]">
+              <ShieldCheck className="w-4 h-4" /> Two-Factor Verification Required
+            </div>
+            <div>
+              <Label htmlFor="mfa-code">6-digit Authenticator Code</Label>
+              <Input
+                id="mfa-code"
+                inputMode="numeric"
+                maxLength={6}
+                placeholder="123456"
+                value={mfaPending.code}
+                onChange={(e) =>
+                  setMfaPending((prev) =>
+                    prev ? { ...prev, code: e.target.value.replace(/\D/g, "") } : null,
+                  )
+                }
+                className="mt-1.5 min-h-[44px] font-mono tracking-widest text-center text-lg"
+              />
+            </div>
+            <Button
+              disabled={busy}
+              onClick={verifyMfaChallenge}
+              className="w-full min-h-[44px] bg-[var(--color-primary)] text-white"
+            >
+              {busy ? "Verifying..." : "Verify & Continue"}
+            </Button>
+          </div>
+        ) : recoveryMode ? (
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="recovery-pass">New Strong Password</Label>
+              <Input
+                id="recovery-pass"
+                type="password"
+                placeholder="Min 8 chars, upper, lower, digit, symbol"
+                value={newRecoveryPass}
+                onChange={(e) => setNewRecoveryPass(e.target.value)}
+                className="mt-1.5 min-h-[44px]"
+              />
+            </div>
+            <Button
+              disabled={busy}
+              onClick={handleCompleteRecovery}
+              className="w-full min-h-[44px] bg-[var(--color-primary)] text-white"
+            >
+              {busy ? "Updating..." : "Set new password & revoke old sessions"}
+            </Button>
+          </div>
+        ) : resetMode ? (
           <div className="space-y-4">
             <div>
               <Label htmlFor="reset-email">Email</Label>
