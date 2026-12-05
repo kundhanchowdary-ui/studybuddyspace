@@ -22,20 +22,22 @@ To prevent Study Buddy from looking like a generic AI template or interchangeabl
 - **NO interchangeable 4-column stat-card walls** hiding the user's primary study work—today's active chapters, due flashcards, and scheduled blocks must be the first-read objects on `/dashboard`.
 - **NO generic empty states** (`"No items found"`)—every empty state must provide a domain-specific 1-click starter action (e.g., `"Create Physics Formula Note"`, `"Upload PYQ PDF"`, `"Plan a 25m Sprint"`).
 - **NO camera-on video grids or unrequested social feeds** competing with focus.
-- **NO `outline: none`** without a high-contrast `:focus-visible` ring, and **NO `14px` inputs** that trigger mobile Safari auto-zoom.
+- **No `outline: none`** without a high-contrast `:focus-visible` ring, and **no sub-`16px` form inputs** that trigger mobile Safari auto-zoom.
 
 ### Screen-Level Design Contracts
 
-| Screen                             | First-Read Object                            | Primary Action                                 | Density Decision                                      | Interaction Model                         | Comparable Pattern Lesson                                      |
-| :--------------------------------- | :------------------------------------------- | :--------------------------------------------- | :---------------------------------------------------- | :---------------------------------------- | :------------------------------------------------------------- |
-| **`/dashboard`**                   | Today's Planned Block & Active Chapters      | Resume Chapter / Start 25m Sprint              | **Balanced** (clear breathing room, 2-col desktop)    | Actionable Hub + Quick Launchers          | _Things 3_ "Today" clarity + _Linear_ quick-jump               |
-| **`/notes` & `/share/note/:slug`** | Active Note Title & KaTeX Body               | Write / Format / Share Note                    | **Compact Nav + Spacious Canvas** (`max-w-3xl` prose) | Hierarchical Tree + Block/Markdown Editor | _Obsidian/Notion_ distraction-free canvas without schema bloat |
-| **`/pdfs`**                        | Current PDF Page Canvas                      | Highlight / Ink / **Snip-to-Solve**            | **Compact Chrome** (90% viewport to PDF)              | Floating Tool Rail + Canvas Overlay       | _GoodNotes/Kami_ floating markup rail + instant region crop    |
-| **`/planner`**                     | Today's Time-Blocked Study List              | Check off / Launch Focus Sprint                | **Compact** (scannable timeline & syllabus rows)      | Timeline List + Inline Quick-Add          | _Structured/Todoist_ daily time-block clarity                  |
-| **`/solve`**                       | Interpreted Question + Progressive Hints 1–5 | Reveal Next Hint / Save to Note                | **Spacious** (focused single column `max-w-3xl`)      | Socratic Accordion + Streaming Feed       | _Khanmigo_ scaffolded hints (never instant spoiler dump)       |
-| **`/buddies`**                     | Active Chapter Struggle Cards                | **`Wave 👋 / Send Hint`** or Post Stuck Signal | **Balanced** (scannable pills for Subject/Chapter)    | Realtime Filtered Feed + Reply Sheet      | _StackOverflow/Discord_ topic-tagged help without chat noise   |
-| **`/focus`**                       | Countdown Timer (`tabular-nums`)             | Start / Pause 25m Sprint                       | **Spacious** (zero-distraction focus center)          | Single Focal Ring + Persistent Mini-Timer | _Forest/Apple Clock_ calm, high-contrast countdown             |
-| **`/flashcards` & `/mistakes`**    | Card Prompt / Unresolved Mistake             | Flip & Rate (`Again / Hard / Good / Easy`)     | **Spacious** (1 card in focus)                        | Swipe / Keyboard (`Space`, `1–4`) Recall  | _Anki/Quizlet_ tactile flip + velocity swipe                   |
+| Screen                             | First-Read Object                            | Primary Action                                 | Density Decision                                       | Interaction Model                         |
+| :--------------------------------- | :------------------------------------------- | :--------------------------------------------- | :----------------------------------------------------- | :---------------------------------------- |
+| **`/dashboard`**                   | Today's Focus Hero & Curriculum Pill         | Jump into Notes+PDF, Planner, or Rooms         | **Balanced Mobile-First** (single-col phone, 2-col lg) | 3D Studio Tiles + Quick Launchers         |
+| **`/notes` & `/share/note/:slug`** | Active Note Title, KaTeX & Attached PDFs     | Write / Attach PDF / Snip-to-Solve / Share     | **Compact Nav + Spacious Canvas** (`max-w-3xl` prose)  | Integrated Notes + PDF Tabs (`?tab=pdfs`) |
+| **`/rooms`**                       | Active Classroom / Study Group & Live Chat   | Post Resource / Work / Poll / Chat / Check-In  | **Structured Workspace** (sidebar + detail tabs)       | Realtime Chat, Raise Hand & Progress Bars |
+| **`/courses`**                     | Enrolled Courses & Module Progress           | Upload Course / Complete Module / Ask AI       | **Catalog + Reader Split**                             | Filterable Cards + Module Checklist       |
+| **`/code`**                        | Interactive Code Cells / Visual Block Stack  | Run Python/JS / Transpile Blocks / AI Hint     | **Lab Workspace + Beginner Guide**                     | Colab Cells + Tactile Block Stacker       |
+| **`/planner`**                     | Weekly Calendar Grid (Mon-Sun + Time Slots)  | Schedule Study Block / Launch Focus Sprint     | **Compact Calendar Grid / List Toggle**                | Day Columns + 1-Tap Sprint Launch         |
+| **`/solve`**                       | Interpreted Question + Progressive Hints 1–5 | Reveal Next Hint / Save to Note                | **Spacious** (focused single column `max-w-3xl`)       | Socratic Hints + Puter.js Streaming       |
+| **`/buddies`**                     | Active Chapter Struggle Cards                | **`Wave 👋 / Send Hint`** or Post Stuck Signal | **Balanced** (scannable pills for Subject/Chapter)     | Realtime Filtered Feed + Reply Sheet      |
+| **`/focus`**                       | Countdown Timer (`tabular-nums`)             | Start / Pause 25m Sprint                       | **Spacious** (zero-distraction focus center)           | Single Focal Ring + Persistent Mini-Timer |
+| **`/profile`**                     | Academic Profile, Avatar & Dynamic Settings  | Update Class/Stream/Course, Subjects & Privacy | **Split Profile Card + Settings Form**                 | Dynamic Curriculum Cascading + Export/Del |
 
 ---
 
@@ -48,8 +50,8 @@ To prevent Study Buddy from looking like a generic AI template or interchangeabl
   - **Fluid, Spring-Based Animations (WWDC Motion):**
     - _Responsive:_ Immediate tactile press (`scale(0.97)` in `< 100ms`) with spring release (`cubic-bezier(0.22, 1, 0.36, 1)`).
     - _Gesture-driven & interruptible:_ Bottom sheets, flashcard ratings, and PDF snip overlays track pointer drag and reverse smoothly mid-gesture.
-  - **Single Theme (Deep Midnight Studio):** One cohesive, eye-friendly dark studio palette (`#0b1120` / `#0f172a` canvas, `#162033` / `#1e293b` elevated surfaces, `#2563eb` electric blue + `#38bdf8` sky-cyan accents, `#f8fafc` crisp text)—removing light/dark switching for visual focus and late-night comfort.
-  - **No 3D Tilt Cards:** Avoid gimmicky 3D perspective card rotations; use crisp flat/layered depth, subtle ambient glow, smooth stagger entrances, and spring micro-interactions.
+  - **Editorial Light Studio Default (+ Dark Toggle):** Calm daylight-first canvas (`#f8f9fa`), crisp elevated white cards (`#ffffff`), refined royal indigo (`#4f46e5`), emerald (`#16a34a`), and amber (`#d97706`) tokens with optional Dark Mode toggle (`ThemeToggle`).
+  - **Tactile 3D Studio Depth (`.studio-3d-card` / `.studio-3d-tile`):** Crisp multi-layer soft shadows (`0 1px 2px rgba(15,23,42,0.04)`, `0 12px 28px -10px rgba(79,70,229,0.09)`), subtle hover/tap lift, and fluid `clamp()` mobile-first sizing (`phone -> tablet -> laptop`).
   - **Reduced Motion Support:** `@media (prefers-reduced-motion: reduce)` disables spring translations/floats and falls back to `150ms` opacity fades.
 
 ---

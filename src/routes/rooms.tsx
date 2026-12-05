@@ -144,6 +144,7 @@ function RoomsPage() {
   const [memberships, setMemberships] = useState<RoomMember[]>([]);
   const [activeRoomId, setActiveRoomId] = useState<string | null>(null);
   const [loadingRooms, setLoadingRooms] = useState(true);
+  const [loadingDetails, setLoadingDetails] = useState(false);
 
   const [showCreate, setShowCreate] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -215,59 +216,64 @@ function RoomsPage() {
 
   const fetchRoomDetails = useCallback(
     async (roomId: string) => {
-      const todayIso = new Date().toISOString().slice(0, 10);
-      const [resRes, worksRes, progRes, pollsRes, votesRes, attRes, countRes, msgRes, handsRes] =
-        await Promise.all([
-          supabase
-            .from("room_resources")
-            .select("*, profiles(display_name)")
-            .eq("room_id", roomId)
-            .order("created_at", { ascending: false }),
-          supabase
-            .from("room_works")
-            .select("*")
-            .eq("room_id", roomId)
-            .order("created_at", { ascending: false }),
-          supabase.from("room_work_progress").select("*").eq("room_id", roomId),
-          supabase
-            .from("room_polls")
-            .select("*")
-            .eq("room_id", roomId)
-            .order("created_at", { ascending: false }),
-          supabase.from("room_poll_votes").select("poll_id, user_id, option_index"),
-          supabase
-            .from("room_attendance")
-            .select("user_id")
-            .eq("room_id", roomId)
-            .eq("session_date", todayIso),
-          supabase
-            .from("study_room_members")
-            .select("id", { count: "exact", head: true })
-            .eq("room_id", roomId),
-          supabase
-            .from("room_messages")
-            .select("*, profiles(display_name)")
-            .eq("room_id", roomId)
-            .order("created_at", { ascending: true })
-            .limit(80),
-          supabase
-            .from("study_room_members")
-            .select("user_id", { count: "exact", head: true })
-            .eq("room_id", roomId)
-            .eq("hand_raised", true),
-        ]);
+      setLoadingDetails(true);
+      try {
+        const todayIso = new Date().toISOString().slice(0, 10);
+        const [resRes, worksRes, progRes, pollsRes, votesRes, attRes, countRes, msgRes, handsRes] =
+          await Promise.all([
+            supabase
+              .from("room_resources")
+              .select("*, profiles(display_name)")
+              .eq("room_id", roomId)
+              .order("created_at", { ascending: false }),
+            supabase
+              .from("room_works")
+              .select("*")
+              .eq("room_id", roomId)
+              .order("created_at", { ascending: false }),
+            supabase.from("room_work_progress").select("*").eq("room_id", roomId),
+            supabase
+              .from("room_polls")
+              .select("*")
+              .eq("room_id", roomId)
+              .order("created_at", { ascending: false }),
+            supabase.from("room_poll_votes").select("poll_id, user_id, option_index"),
+            supabase
+              .from("room_attendance")
+              .select("user_id")
+              .eq("room_id", roomId)
+              .eq("session_date", todayIso),
+            supabase
+              .from("study_room_members")
+              .select("id", { count: "exact", head: true })
+              .eq("room_id", roomId),
+            supabase
+              .from("room_messages")
+              .select("*, profiles(display_name)")
+              .eq("room_id", roomId)
+              .order("created_at", { ascending: true })
+              .limit(80),
+            supabase
+              .from("study_room_members")
+              .select("user_id", { count: "exact", head: true })
+              .eq("room_id", roomId)
+              .eq("hand_raised", true),
+          ]);
 
-      setResources((resRes.data as RoomResource[]) || []);
-      setWorks((worksRes.data as RoomWork[]) || []);
-      setProgressRows((progRes.data as WorkProgress[]) || []);
-      setPolls((pollsRes.data as RoomPoll[]) || []);
-      setVotes((votesRes.data as PollVote[]) || []);
-      setMessages((msgRes.data as RoomMessage[]) || []);
-      setRaisedHandsCount(handsRes.count || 0);
-      const attList = attRes.data || [];
-      setAttendanceCount(attList.length);
-      setCheckedInToday(Boolean(user && attList.some((a) => a.user_id === user.id)));
-      setRoomMembersCount(countRes.count || 1);
+        setResources((resRes.data as RoomResource[]) || []);
+        setWorks((worksRes.data as RoomWork[]) || []);
+        setProgressRows((progRes.data as WorkProgress[]) || []);
+        setPolls((pollsRes.data as RoomPoll[]) || []);
+        setVotes((votesRes.data as PollVote[]) || []);
+        setMessages((msgRes.data as RoomMessage[]) || []);
+        setRaisedHandsCount(handsRes.count || 0);
+        const attList = attRes.data || [];
+        setAttendanceCount(attList.length);
+        setCheckedInToday(Boolean(user && attList.some((a) => a.user_id === user.id)));
+        setRoomMembersCount(countRes.count || 1);
+      } finally {
+        setLoadingDetails(false);
+      }
     },
     [user],
   );
@@ -872,7 +878,16 @@ function RoomsPage() {
         </div>
 
         {/* Right Active Room */}
-        {activeRoom ? (
+        {loadingDetails &&
+        activeRoom &&
+        resources.length === 0 &&
+        works.length === 0 &&
+        messages.length === 0 ? (
+          <div className="space-y-4">
+            <div className="h-36 rounded-2xl bg-[var(--color-surface-elevated)] animate-pulse" />
+            <div className="h-64 rounded-2xl bg-[var(--color-surface-elevated)] animate-pulse" />
+          </div>
+        ) : activeRoom ? (
           <div className="space-y-5 animate-fade-up stagger-2">
             <div className="hig-card-elevated p-5 space-y-4">
               <div className="flex flex-wrap items-start justify-between gap-3">

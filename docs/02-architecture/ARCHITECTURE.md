@@ -14,56 +14,32 @@
 ```text
 +---------------------------------------------------------------------------------------------------+
 |                                         USER / CLIENT                                             |
-|  Desktop Browser / Tablet Stylus / Mobile Web PWA                                                 |
-|  - Service Worker (Workbox App Shell & Static Assets Cache)                                       |
-|  - IndexedDB (Offline Notes Drafts, Flashcard Queue, Focus Outbox)                                |
+|  Desktop / Tablet Stylus / Mobile-First Web PWA                                                      |
+|  - Workbox Cache & Web Crypto AES-256-GCM Encrypted IndexedDB (`studybuddy-offline`)               |
+|  - Puter.js User-Pays AI (`puter.ai.chat`) + Pyodide / Worker Code & Visual Block Lab              |
 +-------------------------------------------------+-------------------------------------------------+
                                                   |
                                       HTTPS / TLS 1.3 (HSTS)
                                                   |
                                                   v
 +---------------------------------------------------------------------------------------------------+
-|                              FRONTEND & EDGE SSR LAYER (Cloudflare Workers)                       |
-|  TanStack Start + React 19 + TanStack Router + Tailwind CSS + shadcn/ui                           |
-|  - Rich Notes Editor (TipTap + KaTeX)          - PDF Editor & Snip-to-Solve (pdfjs-dist/pdf-lib)  |
-|  - Study Schedule Planner & Pomodoro Timer     - TanStack Query Cache + Zod Input Validation      |
+|                   FRONTEND, SSR & API ROUTES (TanStack Start + Cloudflare Workers)                |
+|  TanStack Start + React 19 + Editorial Light Studio Design System                                 |
+|  - /notes (+ inline PDFs & Snip-to-Solve)   - /rooms (Classrooms, Groups, Realtime Chat, Polls)   |
+|  - /courses (Course Upload & Mastery %)     - /code (Colab Notebooks, Block Coding, Guide)        |
+|  - /api/* Server Routes: health, focus, ai.solve, uploads.sign, account.delete, jobs, mobile, pricing
 +------------------------+------------------------+------------------------+------------------------+
                          |                        |                        |
-       SSR / Server Fns  |    REST / Realtime /   |   Authenticated SSE    |   Signed URL Upload /
-       & Security Headers|    Auth SDK (HTTPS)    |   POST (Bearer JWT)    |   Download (HTTPS)
+       Origin CSRF,      |    PostgREST / Auth /  |   Realtime WebSockets  |   Signed URL Storage
+       Rate-Limit & JWT  |    RPC (HTTPS)         |   (Struggles/Rooms/Chat|   (`avatars`, `study-uploads`)
                          v                        v                        v
 +---------------------------------------------------------------------------------------------------+
-|                                   API / BACKEND & AUTHENTICATION LAYER                            |
-|  +----------------------------------+    +-----------------------------------------------------+  |
-|  |   Supabase Auth & Session Store  |    |      Supabase API Gateway & Edge Functions          |  |
-|  |  - Email/Password + Google OAuth |<-->|  - PostgREST Auto-API (RLS-Enforced CRUD & FTS)     |  |
-|  |  - JWT Issuer (Access + Refresh) |    |  - Postgres RPCs (XP, TZ Streaks, Badges, SM-2)     |  |
-|  |  - PKCE Flow & Password Reset    |    |  - Realtime WebSocket Server (Struggles/Notifs)     |  |
-|  +----------------------------------+    |  - Edge Functions: account-export / account-delete   |  |
-|                                          +---------------+----------------------+--------------+  |
-+----------------------------------------------------------+----------------------+-----------------+
-                                                           |                      |
-                                             SQL + RLS     |                      | Server-Side
-                                                           v                      | Secrets Only
-+----------------------------------------+   +---------------------------------+  |
-|           DATABASE LAYER               |   |          FILE STORAGE           |  |
-|  Supabase Managed PostgreSQL 15+       |   |  Supabase Storage (Private S3)  |  |
-|  - profiles, user_subjects             |   |  - /pdfs/{user_id}/{file_id}    |  |
-|  - notes, note_shares, flashcards      |   |  - /note-assets/{user_id}/...   |  |
-|  - pdf_documents, pdf_annotations      |   |  - /doubt-snips/{user_id}/...   |  |
-|  - struggles, struggle_responses       |   +---------------------------------+  |
-|  - focus_sessions, study_blocks, exams |                                        |
-|  - user_badges, mistakes, notifications|                                        |
-+----------------------------------------+                                        |
-                                                                                  v
-+---------------------------------------------------------------------------------------------------+
-|                                        EXTERNAL SERVICES                                          |
-|  +-----------------------------+   +-----------------------------+   +--------------------------+ |
-|  |         AI / ML             |   |    Email / Notifications    |   |        Payments          | |
-|  |  Puter.js (`puter.ai.chat`) |   |  Supabase Auth SMTP/Resend  |   |  None in v1 (Free Beta)  | |
-|  |  Client User-Pays (0 API Key|   |  + In-App Realtime + WebPush|   |  (Deferred to v1.5/v2)   | |
-|  +-----------------------------+   +-----------------------------+   +--------------------------+ |
-|  Observability: Sentry (Errors) · PostHog (Product Funnels) · Cloudflare Web Analytics · Uptime   |
+|                                   SUPABASE CLOUD PLATFORM                                         |
+|  - Auth (Email/Pass >= 8 chars hashed, Google OAuth PKCE)                                         |
+|  - PostgreSQL (27 RLS-enabled tables: profiles, user_subjects, struggles, focus_sessions,         |
+|    study_rooms, study_room_members, room_messages, room_resources, room_works, room_work_progress,|
+|    room_polls, room_poll_votes, room_attendance, courses, course_enrollments, code_notebooks,     |
+|    uploaded_files, user_badges, ai_usage_daily, pricing_plans, subscriptions, security_events)    |
 +---------------------------------------------------------------------------------------------------+
 ```
 

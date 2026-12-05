@@ -1,3 +1,5 @@
+import { clearLocalCryptoKeys, decryptLocalJson, encryptLocalJson } from "./crypto.ts";
+
 const DB_NAME = "studybuddy-offline";
 const DB_VERSION = 1;
 const STORES = ["kv", "outbox"] as const;
@@ -33,12 +35,13 @@ function openDb(): Promise<IDBDatabase> {
 export async function idbGet<T>(key: string): Promise<T | null> {
   try {
     const db = await openDb();
-    return await new Promise((resolve, reject) => {
+    const raw = await new Promise<unknown>((resolve, reject) => {
       const tx = db.transaction("kv", "readonly");
       const req = tx.objectStore("kv").get(key);
-      req.onsuccess = () => resolve((req.result?.value as T) ?? null);
+      req.onsuccess = () => resolve(req.result?.value ?? null);
       req.onerror = () => reject(req.error);
     });
+    return await decryptLocalJson<T>(raw);
   } catch {
     return null;
   }
@@ -46,10 +49,11 @@ export async function idbGet<T>(key: string): Promise<T | null> {
 
 export async function idbSet<T>(key: string, value: T): Promise<void> {
   try {
+    const encrypted = await encryptLocalJson(value);
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction("kv", "readwrite");
-      tx.objectStore("kv").put({ id: key, value, updatedAt: Date.now() });
+      tx.objectStore("kv").put({ id: key, value: encrypted, updatedAt: Date.now() });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -60,10 +64,11 @@ export async function idbSet<T>(key: string, value: T): Promise<void> {
 
 export async function enqueueOutbox(item: OutboxItem): Promise<void> {
   try {
+    const encryptedPayload = await encryptLocalJson(item.payload);
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction("outbox", "readwrite");
-      tx.objectStore("outbox").put(item);
+      tx.objectStore("outbox").put({ ...item, payload: encryptedPayload });
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -75,12 +80,18 @@ export async function enqueueOutbox(item: OutboxItem): Promise<void> {
 export async function getOutbox(): Promise<OutboxItem[]> {
   try {
     const db = await openDb();
-    return await new Promise((resolve, reject) => {
+    const rows = await new Promise<Array<OutboxItem & { payload: unknown }>>((resolve, reject) => {
       const tx = db.transaction("outbox", "readonly");
       const req = tx.objectStore("outbox").getAll();
       req.onsuccess = () => resolve((req.result as OutboxItem[]) || []);
       req.onerror = () => reject(req.error);
     });
+    return await Promise.all(
+      rows.map(async (row) => ({
+        ...row,
+        payload: (await decryptLocalJson<Record<string, unknown>>(row.payload)) || {},
+      })),
+    );
   } catch {
     return [];
   }
@@ -100,21 +111,24 @@ export async function removeOutboxItem(id: string): Promise<void> {
   }
 }
 
-export async function clearOfflineStore(): Promise<void> {
+export async function idbClearAll(): Promise<void> {
   try {
     const db = await openDb();
-    for (const store of STORES) {
-      await new Promise<void>((resolve) => {
-        const tx = db.transaction(store, "readwrite");
-        tx.objectStore(store).clear();
-        tx.oncomplete = () => resolve();
-        tx.onerror = () => resolve();
-      });
-    }
-    if ("serviceWorker" in navigator && navigator.serviceWorker.controller) {
-      navigator.serviceWorker.controller.postMessage({ type: "PURGE_CACHE" });
-    }
+    await Promise.all(
+      STORES.map(
+        (store) =>
+          new Promise<void>((resolve) => {
+            const tx = db.transaction(store, "readwrite");
+            tx.objectStore(store).clear();
+            tx.oncomplete = () => resolve();
+            tx.onerror = () => resolve();
+          }),
+      ),
+    );
   } catch {
     // Ignore
   }
+  await clearLocalCryptoKeys();
 }
+
+export const clearOfflineStore = idbClearAll;

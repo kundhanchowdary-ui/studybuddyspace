@@ -18,16 +18,25 @@ export const Route = createFileRoute("/badges")({
 function Badges() {
   const { user, profile } = useAuth();
   const [earned, setEarned] = useState<Set<string>>(new Set());
+  const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     if (!user) return;
+    let active = true;
+    setLoading(true);
     supabase
       .from("user_badges")
       .select("badge_code")
       .eq("user_id", user.id)
       .then(({ data }) => {
-        setEarned(new Set((data || []).map((b) => b.badge_code)));
+        if (active) {
+          setEarned(new Set((data || []).map((b) => b.badge_code)));
+          setLoading(false);
+        }
       });
+    return () => {
+      active = false;
+    };
   }, [user]);
 
   return (
@@ -60,36 +69,47 @@ function Badges() {
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 animate-fade-up stagger-2">
-        {ALL_BADGES.map((b) => {
-          const got = earned.has(b.code);
-          return (
-            <article
-              key={b.code}
-              className={`hig-card p-4 sm:p-5 flex items-center gap-4 transition-all ${
-                got
-                  ? "hig-card-interactive border-[var(--accent-streak)]/45 bg-[var(--accent-streak)]/5"
-                  : "opacity-55 grayscale"
-              }`}
-            >
-              <div className="text-3xl shrink-0" aria-hidden="true">
-                {b.emoji}
-              </div>
-              <div className="min-w-0 flex-1">
-                <h2 className="font-semibold text-sm">{b.name}</h2>
-                <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">{b.desc}</p>
-              </div>
-              <span
-                className={`text-[11px] font-semibold shrink-0 ${
-                  got ? "text-[var(--accent-streak)]" : "text-[var(--color-text-secondary)]"
+      {loading ? (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4">
+          {Array.from({ length: 6 }).map((_, i) => (
+            <div
+              key={i}
+              className="h-20 rounded-2xl bg-[var(--color-surface-elevated)] animate-pulse"
+            />
+          ))}
+        </div>
+      ) : (
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 sm:gap-4 animate-fade-up stagger-2">
+          {ALL_BADGES.map((b) => {
+            const got = earned.has(b.code);
+            return (
+              <article
+                key={b.code}
+                className={`hig-card p-4 sm:p-5 flex items-center gap-4 transition-all ${
+                  got
+                    ? "hig-card-interactive border-[var(--accent-streak)]/45 bg-[var(--accent-streak)]/5"
+                    : "opacity-55 grayscale"
                 }`}
               >
-                {got ? "Unlocked" : "Locked"}
-              </span>
-            </article>
-          );
-        })}
-      </div>
+                <div className="text-3xl shrink-0" aria-hidden="true">
+                  {b.emoji}
+                </div>
+                <div className="min-w-0 flex-1">
+                  <h2 className="font-semibold text-sm">{b.name}</h2>
+                  <p className="text-xs text-[var(--color-text-secondary)] mt-0.5">{b.desc}</p>
+                </div>
+                <span
+                  className={`text-[11px] font-semibold shrink-0 ${
+                    got ? "text-[var(--accent-streak)]" : "text-[var(--color-text-secondary)]"
+                  }`}
+                >
+                  {got ? "Unlocked" : "Locked"}
+                </span>
+              </article>
+            );
+          })}
+        </div>
+      )}
     </AppShell>
   );
 }

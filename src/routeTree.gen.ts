@@ -33,6 +33,7 @@ import { Route as ApiUploadsSignRouteImport } from './routes/api.uploads.sign'
 import { Route as ApiMobileDeviceRouteImport } from './routes/api.mobile.device'
 import { Route as ApiJobsProcessRouteImport } from './routes/api.jobs.process'
 import { Route as ApiAiSolveRouteImport } from './routes/api.ai.solve'
+import { Route as ApiAccountDeleteRouteImport } from './routes/api.account.delete'
 
 const SolveRoute = SolveRouteImport.update({
   id: '/solve',
@@ -154,6 +155,11 @@ const ApiAiSolveRoute = ApiAiSolveRouteImport.update({
   path: '/api/ai/solve',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAccountDeleteRoute = ApiAccountDeleteRouteImport.update({
+  id: '/api/account/delete',
+  path: '/api/account/delete',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -175,6 +181,7 @@ export interface FileRoutesByFullPath {
   '/api/focus': typeof ApiFocusRoute
   '/api/health': typeof ApiHealthRoute
   '/api/pricing': typeof ApiPricingRoute
+  '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/ai/solve': typeof ApiAiSolveRoute
   '/api/jobs/process': typeof ApiJobsProcessRoute
   '/api/mobile/device': typeof ApiMobileDeviceRoute
@@ -201,6 +208,7 @@ export interface FileRoutesByTo {
   '/api/focus': typeof ApiFocusRoute
   '/api/health': typeof ApiHealthRoute
   '/api/pricing': typeof ApiPricingRoute
+  '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/ai/solve': typeof ApiAiSolveRoute
   '/api/jobs/process': typeof ApiJobsProcessRoute
   '/api/mobile/device': typeof ApiMobileDeviceRoute
@@ -228,6 +236,7 @@ export interface FileRoutesById {
   '/api/focus': typeof ApiFocusRoute
   '/api/health': typeof ApiHealthRoute
   '/api/pricing': typeof ApiPricingRoute
+  '/api/account/delete': typeof ApiAccountDeleteRoute
   '/api/ai/solve': typeof ApiAiSolveRoute
   '/api/jobs/process': typeof ApiJobsProcessRoute
   '/api/mobile/device': typeof ApiMobileDeviceRoute
@@ -256,6 +265,7 @@ export interface FileRouteTypes {
     | '/api/focus'
     | '/api/health'
     | '/api/pricing'
+    | '/api/account/delete'
     | '/api/ai/solve'
     | '/api/jobs/process'
     | '/api/mobile/device'
@@ -282,6 +292,7 @@ export interface FileRouteTypes {
     | '/api/focus'
     | '/api/health'
     | '/api/pricing'
+    | '/api/account/delete'
     | '/api/ai/solve'
     | '/api/jobs/process'
     | '/api/mobile/device'
@@ -308,6 +319,7 @@ export interface FileRouteTypes {
     | '/api/focus'
     | '/api/health'
     | '/api/pricing'
+    | '/api/account/delete'
     | '/api/ai/solve'
     | '/api/jobs/process'
     | '/api/mobile/device'
@@ -335,6 +347,7 @@ export interface RootRouteChildren {
   ApiFocusRoute: typeof ApiFocusRoute
   ApiHealthRoute: typeof ApiHealthRoute
   ApiPricingRoute: typeof ApiPricingRoute
+  ApiAccountDeleteRoute: typeof ApiAccountDeleteRoute
   ApiAiSolveRoute: typeof ApiAiSolveRoute
   ApiJobsProcessRoute: typeof ApiJobsProcessRoute
   ApiMobileDeviceRoute: typeof ApiMobileDeviceRoute
@@ -512,6 +525,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiAiSolveRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/account/delete': {
+      id: '/api/account/delete'
+      path: '/api/account/delete'
+      fullPath: '/api/account/delete'
+      preLoaderRoute: typeof ApiAccountDeleteRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -535,6 +555,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFocusRoute: ApiFocusRoute,
   ApiHealthRoute: ApiHealthRoute,
   ApiPricingRoute: ApiPricingRoute,
+  ApiAccountDeleteRoute: ApiAccountDeleteRoute,
   ApiAiSolveRoute: ApiAiSolveRoute,
   ApiJobsProcessRoute: ApiJobsProcessRoute,
   ApiMobileDeviceRoute: ApiMobileDeviceRoute,

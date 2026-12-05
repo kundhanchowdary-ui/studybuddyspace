@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { getAllowedOrigins, getClientIp, hashIp, jsonError, logStructured } from "./http";
+import { getAllowedOrigins, getClientIp, hashIp, jsonError, logStructured } from "./http.ts";
 
 export type UserRole = "student" | "moderator" | "admin";
 

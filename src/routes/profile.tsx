@@ -35,7 +35,7 @@ import {
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/lib/auth";
 import { usePomodoro } from "@/hooks/usePomodoro";
-import { idbGet } from "@/utils/offlineDb";
+import { idbClearAll, idbGet } from "@/utils/offlineDb";
 import { sanitizePlainText } from "@/utils/sanitize";
 
 export const Route = createFileRoute("/profile")({
@@ -136,7 +136,19 @@ function ProfilePage() {
     };
   }, [user]);
 
-  if (!profile) return null;
+  if (!profile) {
+    return (
+      <AppShell>
+        <div className="space-y-5 animate-pulse">
+          <div className="h-9 w-56 rounded-xl bg-[var(--color-surface-elevated)]" />
+          <div className="grid lg:grid-cols-[0.82fr_1.18fr] gap-5 sm:gap-6 lg:gap-8">
+            <div className="h-80 rounded-2xl bg-[var(--color-surface-elevated)]" />
+            <div className="h-[460px] rounded-2xl bg-[var(--color-surface-elevated)]" />
+          </div>
+        </div>
+      </AppShell>
+    );
+  }
   const initials = profile.display_name.slice(0, 2).toUpperCase();
   const xpProgress = ((profile.xp % 100) / 100) * 100;
 
@@ -348,9 +360,32 @@ function ProfilePage() {
       toast.error('Type "DELETE" to confirm account deletion.');
       return;
     }
-    await signOut();
-    toast.success("Local data cleared & signed out.");
-    navigate({ to: "/" });
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const accessToken = sessionData.session?.access_token;
+      if (accessToken) {
+        const res = await fetch("/api/account/delete", {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${accessToken}`,
+          },
+          body: JSON.stringify({ confirm: "DELETE" }),
+        });
+        if (!res.ok) {
+          const errJson = (await res.json().catch(() => null)) as {
+            error?: { message?: string };
+          } | null;
+          throw new Error(errJson?.error?.message || "Server account deletion failed");
+        }
+      }
+      await idbClearAll();
+      await signOut();
+      toast.success("Account permanently deleted and local data erased.");
+      navigate({ to: "/" });
+    } catch (e) {
+      toast.error(e instanceof Error ? e.message : "Could not complete account deletion.");
+    }
   };
 
   return (

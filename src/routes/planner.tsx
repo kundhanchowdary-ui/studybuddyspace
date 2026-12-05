@@ -65,6 +65,7 @@ function PlannerPage() {
     : [...SUBJECTS];
 
   const [blocks, setBlocks] = useState<StudyBlock[]>([]);
+  const [loading, setLoading] = useState(true);
   const [viewMode, setViewMode] = useState<"calendar" | "list">("calendar");
   const [subject, setSubject] = useState<string>(subjectChoices[0] || SUBJECTS[0]);
   const [chapter, setChapter] = useState("");
@@ -76,6 +77,7 @@ function PlannerPage() {
   useEffect(() => {
     idbGet<StudyBlock[]>(STORAGE_KEY).then((saved) => {
       if (saved) setBlocks(saved);
+      setLoading(false);
     });
   }, []);
 
@@ -244,7 +246,16 @@ function PlannerPage() {
 
         {/* Right: Weekly Calendar Grid or List View */}
         <div className="animate-fade-up stagger-2">
-          {viewMode === "calendar" ? (
+          {loading ? (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
+              {Array.from({ length: 4 }).map((_, idx) => (
+                <div
+                  key={idx}
+                  className="h-48 rounded-2xl bg-[var(--color-surface-elevated)] animate-pulse"
+                />
+              ))}
+            </div>
+          ) : viewMode === "calendar" ? (
             <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3.5">
               {DAYS.map((day) => {
                 const dayBlocks = blocks.filter((b) => (b.dayOfWeek || today) === day);
